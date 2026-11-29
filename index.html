@@ -73,11 +73,11 @@
             <option value="OUT">Withdraw</option>
           </select>
           <input id="amount" type="number" min="0.01" step="0.01" placeholder="Amount" required>
-          <select id="wherePick" aria-label="Where">
-        <option value="">Where (optional)</option>
-        <option value="__new__">+ Add new place</option>
-      </select>
-      <input id="where" placeholder="New place (e.g. Bank)" aria-label="New place" hidden>
+          <div class="combo">
+        <input id="where" role="combobox" aria-label="Where" aria-controls="whereList" aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="Where (optional)">
+        <button id="whereToggle" type="button" aria-label="Show saved places" tabindex="-1"></button>
+        <ul id="whereList" role="listbox" hidden></ul>
+      </div>
           <input id="note" placeholder="Note">
           <button>Add</button>
         </form>

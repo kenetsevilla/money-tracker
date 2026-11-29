@@ -9,6 +9,7 @@ let loaded = false;
 let serverName = null; // database file in use when running through server.py
 let serverMode = false;
 let showArchived = false;
+let savedPlaces = [];
 
 const $ = (id) => document.getElementById(id);
 const canWrite = "showOpenFilePicker" in window;
@@ -194,11 +195,7 @@ function render() {
   // Suggest each saved "Where" once, ignoring capital letters (first spelling wins)
   const places = new Map(data.entries.filter((e) => e.where.trim()).reverse()
     .map((e) => [e.where.trim().toLowerCase(), e.where.trim()]));
-  $("wherePick").replaceChildren(
-    new Option("Where (optional)", ""),
-    ...[...places.values()].sort((a, b) => a.localeCompare(b)).map((place) => new Option(place, place)),
-    new Option("+ Add new place", "__new__"));
-  $("where").hidden = true;
+  savedPlaces = [...places.values()].sort((a, b) => a.localeCompare(b));
 
   $("rows").replaceChildren();
   // Newest date first
@@ -441,14 +438,70 @@ $("goalForm").onsubmit = async (event) => {
 
 $("addBtn").onclick = () => {
   $("formError").textContent = "";
+  closePlaces();
   $("entryDialog").showModal();
 };
 $("closeBtn").onclick = () => $("entryDialog").close();
 
-// The text box only appears for a new place
-$("wherePick").onchange = () => {
-  $("where").hidden = $("wherePick").value !== "__new__";
-  if (!$("where").hidden) $("where").focus();
+// ---- "Where": a text box with a dropdown of saved places ----
+let activePlace = -1; // highlighted option when using the arrow keys
+
+function closePlaces() {
+  $("whereList").hidden = true;
+  $("where").setAttribute("aria-expanded", "false");
+  activePlace = -1;
+}
+
+function pickPlace(place) {
+  $("where").value = place;
+  closePlaces();
+}
+
+// filter is empty when opening, so every saved place shows
+function openPlaces(filter = "") {
+  const matches = savedPlaces.filter((p) => p.toLowerCase().includes(filter.trim().toLowerCase()));
+  if (!matches.length) return closePlaces();
+  $("whereList").replaceChildren(...matches.map((place) => {
+    const item = document.createElement("li");
+    item.setAttribute("role", "option");
+    item.textContent = place;
+    item.onmousedown = (event) => event.preventDefault(); // keep the cursor in the box
+    item.onclick = () => pickPlace(place);
+    return item;
+  }));
+  activePlace = -1;
+  $("whereList").hidden = false;
+  $("where").setAttribute("aria-expanded", "true");
+}
+
+$("where").onclick = () => openPlaces();
+$("where").oninput = () => openPlaces($("where").value);
+$("where").onblur = closePlaces;
+$("whereToggle").onmousedown = (event) => event.preventDefault();
+$("whereToggle").onclick = () => {
+  if (!$("whereList").hidden) return closePlaces();
+  $("where").focus();
+  openPlaces();
+};
+$("where").onkeydown = (event) => {
+  const open = !$("whereList").hidden;
+  const items = [...$("whereList").children];
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    if (!open) return openPlaces();
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    activePlace = activePlace < 0 && step < 0 ? items.length - 1 : (activePlace + step + items.length) % items.length;
+    items.forEach((item, i) => item.setAttribute("aria-selected", String(i === activePlace)));
+    items[activePlace].scrollIntoView({ block: "nearest" });
+  } else if (event.key === "Enter" && open && activePlace >= 0) {
+    event.preventDefault();
+    pickPlace(items[activePlace].textContent);
+  } else if (event.key === "Escape" && open) {
+    event.preventDefault(); // close the list, not the whole pop-up
+    closePlaces();
+  } else if (event.key === "Tab") {
+    closePlaces();
+  }
 };
 
 $("entryForm").onsubmit = async (event) => {
@@ -457,14 +510,14 @@ $("entryForm").onsubmit = async (event) => {
     date: $("date").value,
     type: $("type").value,
     amount: Number($("amount").value),
-    where: ($("wherePick").value === "__new__" ? $("where").value : $("wherePick").value).trim(),
+    where: $("where").value.trim(),
     note: $("note").value.trim(),
   };
   if (await save((d) => d.entries.push(entry))) {
     $("amount").value = "";
     $("where").value = "";
-    $("wherePick").value = "";
-    $("where").hidden = true;
+    $("where").value = "";
+    closePlaces();
     $("note").value = "";
     $("entryDialog").close();
   } else {
