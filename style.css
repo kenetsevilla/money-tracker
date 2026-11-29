@@ -151,3 +151,6 @@ button.danger { background: #be123c; border-color: #be123c; }
 .error { color: var(--red); }
 .error:empty { display: none; }
 #serverControls form + form { margin-top: 10px; }
+
+.header-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+#gearBtn { padding: 4px 10px; font-size: 1.1rem; background: var(--mint); border-color: var(--line); }

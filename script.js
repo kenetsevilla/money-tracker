@@ -79,6 +79,7 @@ function showLoaded() {
   render();
   $("dbPanel").hidden = true;
   $("switchBtn").hidden = false;
+  $("gearBtn").hidden = false;
   $("switchBtn").setAttribute("aria-expanded", "false");
   $("reconnectBtn").hidden = true;
   $("convertBtn").hidden = true;
@@ -236,6 +237,7 @@ function load(text, name, handle) {
     loaded = true;
     $("app").hidden = true;
     $("switchBtn").hidden = true;
+    $("gearBtn").hidden = true;
     $("dbPanel").hidden = false;
     $("reconnectBtn").hidden = true;
     $("convertBtn").hidden = false;
@@ -375,6 +377,17 @@ $("createForm").onsubmit = async (event) => {
 $("archiveToggle").onclick = () => {
   showArchived = !showArchived;
   render();
+};
+$("gearBtn").onclick = () => $("settingsDialog").showModal();
+$("settingsClose").onclick = () => $("settingsDialog").close();
+$("resetBtn").onclick = () => {
+  $("settingsDialog").close();
+  const name = serverName || (fileHandle && fileHandle.name) || "savings_db.json";
+  ask("Reset database?", "The goal and every entry in " + name + " will be erased. This cannot be undone.",
+    "Reset", true, (d) => {
+      d.goal = 0;
+      d.entries = [];
+    });
 };
 $("cancelBtn").onclick = () => $("confirmDialog").close();
 

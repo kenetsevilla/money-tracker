@@ -1,13 +1,19 @@
 {
-  "goal": 400,
+  "goal": 500,
   "entries": [
     {
       "date": "2026-11-29",
       "type": "IN",
-      "amount": 1234,
+      "amount": 500,
       "where": "asdf",
-      "note": "asdfasdfasdfasdf",
-      "archived": true
+      "note": "asdf"
+    },
+    {
+      "date": "2026-11-29",
+      "type": "OUT",
+      "amount": 50,
+      "where": "asdf",
+      "note": "asdf"
     }
   ]
 }

@@ -10,7 +10,10 @@
   <main>
     <header>
       <h1>Savings Tracker</h1>
-      <button id="switchBtn" type="button" aria-controls="dbPanel" aria-expanded="false" hidden>Switch database</button>
+      <div class="header-actions">
+        <button id="switchBtn" type="button" aria-controls="dbPanel" aria-expanded="false" hidden>Switch database</button>
+        <button id="gearBtn" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog" hidden>⚙</button>
+      </div>
     </header>
     <p id="status" role="status">Looking for your database...</p>
 
@@ -76,6 +79,15 @@
         </form>
     <p id="formError" role="alert"></p>
   </dialog>
+  <dialog id="settingsDialog" aria-labelledby="settingsTitle">
+    <div class="card-head">
+      <h2 id="settingsTitle">Settings</h2>
+      <button id="settingsClose" type="button" aria-label="Close">✕</button>
+    </div>
+    <p>Reset clears the goal and all entries, including archived ones, in the open database.</p>
+    <button id="resetBtn" type="button" class="danger">Reset database</button>
+  </dialog>
+
   <dialog id="confirmDialog" aria-labelledby="confirmTitle">
     <h2 id="confirmTitle"></h2>
     <p id="confirmText"></p>
