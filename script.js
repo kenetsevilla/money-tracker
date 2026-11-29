@@ -6,10 +6,12 @@ let data = { goal: 0, entries: [] };
 let fileHandle = null; // set only when the browser can write to the file directly
 let fromFolder = false; // true when auto-loaded from the folder but not yet connected for saving
 let loaded = false;
+let openName = ""; // file name of the open database
 let serverName = null; // database file in use when running through server.py
 let serverMode = false;
 let showArchived = false;
 let savedPlaces = [];
+let editing = null; // the entry being edited, or null when adding
 
 const $ = (id) => document.getElementById(id);
 const canWrite = "showOpenFilePicker" in window;
@@ -94,22 +96,36 @@ function store(mode, action) {
 }
 
 // Not being able to remember the file must never block loading or saving
-function remember(handle) {
-  if (handle) store("readwrite", (files) => files.put(handle, "last")).catch(() => {});
-  else store("readwrite", (files) => files.delete("last")).catch(() => {});
+async function recentFiles() {
+  return (await store("readonly", (files) => files.get("recent")).catch(() => null)) || [];
 }
 
-// Show the main view and tuck the database buttons away
+async function remember(handle) {
+  try {
+    if (!handle) return await store("readwrite", (files) => files.delete("last"));
+    await store("readwrite", (files) => files.put(handle, "last"));
+    const others = [];
+    for (const other of await recentFiles()) {
+      if (!(await handle.isSameEntry(other))) others.push(other);
+    }
+    await store("readwrite", (files) => files.put([handle, ...others].slice(0, 8), "recent"));
+  } catch {}
+}
+
+// Name of the open database, shown in the header
+function showCurrent(name) {
+  openName = name;
+  $("currentName").textContent = name.replace(/\.json$/i, "");
+}
+
+// Show the main view
 function showLoaded() {
   loaded = true;
   showArchived = false;
   render();
-  $("dbPanel").hidden = true;
-  $("switchBtn").hidden = false;
   $("gearBtn").hidden = false;
-  $("switchBtn").setAttribute("aria-expanded", "false");
-  $("reconnectBtn").hidden = true;
   $("convertBtn").hidden = true;
+  showCurrent(serverMode ? serverName : fileHandle ? fileHandle.name : openName || "savings_db.json");
 }
 
 async function writeFile(text) {
@@ -156,7 +172,7 @@ async function save(change) {
     change(next);
     if (serverMode) {
       await putDatabase(serverName, next);
-      $("status").textContent = "Saved to " + serverName;
+      $("status").textContent = "";
     } else {
       const stream = await handle.createWritable();
       await stream.write(serialize(next));
@@ -164,7 +180,8 @@ async function save(change) {
       fileHandle = handle;
       fromFolder = false;
       remember(handle);
-      $("status").textContent = "Saved to " + handle.name;
+      showCurrent(handle.name);
+      $("status").textContent = "";
     }
     data = next;
     render();
@@ -226,6 +243,7 @@ function render() {
   $("rows").replaceChildren();
   // Newest date first
   data.entries.filter((e) => Boolean(e.archived) === showArchived)
+    .reverse() // same date: the one added last goes on top
     .sort((a, b) => b.date.localeCompare(a.date))
     .forEach((e) => {
       const row = $("rows").insertRow();
@@ -244,7 +262,8 @@ function render() {
       const cell = row.insertCell();
       cell.className = "row-actions";
       if (!showArchived) {
-        cell.append(actionButton("Archive", "small", () => ask("Archive entry?",
+        cell.append(actionButton("Edit", "small", () => openEntry(e)),
+          actionButton("Archive", "small", () => ask("Archive entry?",
           summary + " will be hidden and no longer counted in your balance.", "Archive", false,
           edit((list, i) => (list[i].archived = true)))));
       } else {
@@ -262,32 +281,49 @@ function render() {
 // handle is null when the browser cannot write to the file directly
 function load(text, name, handle) {
   const old = !text.trim().startsWith("{");
-  data = old ? parseOldText(text) : parse(text);
+  const db = old ? parseOldText(text) : parse(text);
+  data = db;
   fileHandle = old ? null : handle; // never write JSON into the old .txt
   fromFolder = false;
+  openName = name;
   if (old) {
     loaded = true;
     $("app").hidden = true;
-    $("switchBtn").hidden = true;
     $("gearBtn").hidden = true;
-    $("dbPanel").hidden = false;
-    $("reconnectBtn").hidden = true;
+    showCurrent(name);
     $("convertBtn").hidden = false;
   } else {
     showLoaded();
     remember(handle);
   }
-  $("status").textContent = old
-    ? "Old text database found. Click the convert button to save it as savings_db.json."
-    : "Opened " + name;
+  $("status").textContent = old ? "Old text database. Click Convert to .json to continue." : "";
 }
 
 function showError(err) {
-  if (err.name !== "AbortError") $("status").textContent = err.message; // AbortError = user pressed Cancel
+  if (err.name === "AbortError") return; // user pressed Cancel
+  $("status").textContent = err.message;
+}
+
+// With server.py, a file picked from anywhere is copied into the app folder
+async function importToServer(file) {
+  const text = await file.text();
+  const db = text.trim().startsWith("{") ? parse(text) : parseOldText(text);
+  const name = file.name.replace(/\.(json|txt)$/i, "").replace(/[^A-Za-z0-9_ \-]+/g, " ").trim().slice(0, 55) + ".json";
+  const names = await (await request("api/databases")).json();
+  if (!names.includes(name)) {
+    await putDatabase(name, db, { "If-None-Match": "*" });
+  } else {
+    const existing = parse(await (await request(encodeURIComponent(name))).text());
+    if (serialize(existing) !== serialize(db)) {
+      throw new Error("A different database named " + name + " already exists. Rename your file first.");
+    }
+  }
+  await openFromServer(name);
 }
 
 $("openBtn").onclick = async () => {
-  if (!canWrite) return $("fileInput").click();
+  closeMenu();
+  if (serverMode || !canWrite) return $("fileInput").click();
   try {
     const [handle] = await window.showOpenFilePicker({ types: openTypes });
     const file = await handle.getFile();
@@ -301,40 +337,106 @@ $("fileInput").onchange = async (event) => {
   const file = event.target.files[0];
   if (!file) return;
   try {
-    load(await file.text(), file.name, null);
+    if (serverMode) await importToServer(file);
+    else load(await file.text(), file.name, null);
   } catch (err) {
     showError(err);
   }
   event.target.value = "";
 };
 
-// Write a whole database to a new savings_db.json
-async function createDatabase(db, message) {
+function choice(name, current, open) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = name.replace(/\.json$/i, "");
+  if (current) button.setAttribute("aria-current", "true");
+  button.onclick = async () => {
+    closeMenu();
+    try {
+      await open();
+    } catch (err) {
+      showError(err);
+    }
+  };
+  const item = document.createElement("li");
+  item.append(button);
+  return item;
+}
+
+function closeMenu() {
+  $("dbMenu").hidden = true;
+  $("switchBtn").setAttribute("aria-expanded", "false");
+}
+
+$("switchBtn").onclick = async () => {
+  if (!$("dbMenu").hidden) return closeMenu();
   try {
-    if (!canWrite) throw new Error(NO_SAVE);
-    const handle = await window.showSaveFilePicker({ suggestedName: "savings_db.json", types: jsonTypes });
-    const stream = await handle.createWritable();
-    await stream.write(serialize(db));
-    await stream.close();
-    fileHandle = handle;
-    data = db;
-    fromFolder = false;
-    showLoaded();
-    remember(fileHandle);
-    $("status").textContent = message;
+    let items;
+    if (serverMode) {
+      const names = await (await request("api/databases")).json();
+      items = names.map((name) => choice(name, loaded && name === serverName, () => openFromServer(name)));
+    } else {
+      // Without the server, the browser only knows files opened before
+      items = await Promise.all((await recentFiles()).map(async (handle) => {
+        const current = Boolean(fileHandle) && (await handle.isSameEntry(fileHandle));
+        return choice(handle.name, current, async () => {
+          if ((await handle.requestPermission({ mode: "readwrite" })) !== "granted") return;
+          const file = await handle.getFile();
+          load(await file.text(), file.name, handle);
+        });
+      }));
+    }
+    // The open database is always listed, even if it was only read from the folder
+    if (!serverMode && loaded && !items.some((item) => item.firstChild.hasAttribute("aria-current"))) {
+      items.unshift(choice(openName, true, () => {}));
+    }
+    $("dbChoices").replaceChildren(...items);
+    $("dbNote").hidden = serverMode;
+    $("dbNote").textContent = "Not connected to server.py, so other databases in the folder cannot be listed.";
+    $("dbMenu").hidden = false;
+    $("switchBtn").setAttribute("aria-expanded", "true");
   } catch (err) {
     showError(err);
   }
+};
+// Close the menu on an outside click or Esc
+document.addEventListener("click", (event) => {
+  if (!$("dbCurrent").contains(event.target)) closeMenu();
+});
+$("dbCurrent").onkeydown = (event) => {
+  if (event.key === "Escape") {
+    closeMenu();
+    $("switchBtn").focus();
+  }
+};
+
+const NEEDS_SERVER = "To create a database in this browser, run python server.py and open http://localhost.";
+
+// Write a whole database to a new file (without server.py)
+async function createDatabase(db, name) {
+  if (!canWrite) throw new Error(NEEDS_SERVER);
+  const handle = await window.showSaveFilePicker({ suggestedName: name, types: jsonTypes });
+  const stream = await handle.createWritable();
+  await stream.write(serialize(db));
+  await stream.close();
+  fileHandle = handle;
+  data = db;
+  fromFolder = false;
+  showLoaded();
+  remember(fileHandle);
+  $("status").textContent = "";
 }
 
-$("newBtn").onclick = () => createDatabase({ goal: 0, entries: [] }, "New database ready.");
-$("convertBtn").onclick = () => createDatabase(data, "Converted to savings_db.json. Open that file from now on.");
-
-$("switchBtn").onclick = () => {
-  const show = $("dbPanel").hidden;
-  $("dbPanel").hidden = !show;
-  $("switchBtn").setAttribute("aria-expanded", String(show));
-};
+function openNewDialog() {
+  $("createForm").reset();
+  $("newError").textContent = "";
+  $("newDialog").showModal();
+  $("dbName").focus();
+}
+$("newDbBtn").onclick = openNewDialog;
+$("newClose").onclick = () => $("newDialog").close();
+$("convertBtn").onclick = () =>
+  createDatabase(data, "savings_db.json").catch(showError);
 
 // Try the savings_db.json beside index.html (only works when served by a web server)
 async function loadFromFolder() {
@@ -349,60 +451,54 @@ async function loadFromFolder() {
     showLoaded();
     $("status").textContent = canWrite
       ? "Loaded savings_db.json. On your first change, pick that file so it can be saved."
-      : "View only. " + NO_SAVE;
+      : "";
   } catch (err) {
     if (loaded) return;
     // A file that exists but is broken should be reported, not hidden
     $("status").textContent = err instanceof SyntaxError || err.message.startsWith("Entry")
       ? "savings_db.json could not be read. " + err.message
-      : "Open or create a database to start.";
+      : "Pick a database or click + New to start.";
   }
 }
 
 // ---- Running through server.py ----
 
-function listDatabases(names) {
-  $("dbList").replaceChildren(...names.map((n) => new Option(n, n)));
-  $("switchForm").hidden = !names.length;
-  if (serverName) $("dbList").value = serverName;
-}
-
 async function openFromServer(name) {
   data = parse(await (await request(encodeURIComponent(name))).text());
   serverName = name;
-  $("dbList").value = name;
   showLoaded();
-  $("status").textContent = "Opened " + name + ". Changes save automatically.";
+  $("status").textContent = "";
   try { localStorage.setItem("lastDatabase", name); } catch {}
 }
 
 async function startServerMode(names) {
   serverMode = true;
-  $("openBtn").hidden = $("newBtn").hidden = true;
-  $("serverControls").hidden = false;
-  listDatabases(names);
   let last = null;
   try { last = localStorage.getItem("lastDatabase"); } catch {}
   const name = [last, "savings_db.json"].find((n) => names.includes(n));
-  if (!name) return ($("status").textContent = "Open or create a database to start.");
+  if (!name) return ($("status").textContent = "Pick a database or click + New to start.");
   await openFromServer(name).catch((err) => ($("status").textContent = name + " could not be read. " + err.message));
 }
 
-$("switchForm").onsubmit = (event) => {
-  event.preventDefault();
-  openFromServer($("dbList").value).catch((err) => ($("status").textContent = err.message));
-};
-
 $("createForm").onsubmit = async (event) => {
   event.preventDefault();
-  const name = $("dbName").value.trim() + ".json";
+  const base = $("dbName").value.trim().replace(/\.json$/i, "").trim();
+  if (!/^[A-Za-z0-9_ \-]{1,55}$/.test(base)) {
+    $("newError").textContent = "Use only letters, numbers, spaces, _ and -.";
+    return;
+  }
+  const name = base + ".json";
+  const empty = { goal: 0, entries: [] };
   try {
-    await putDatabase(name, { goal: 0, entries: [] }, { "If-None-Match": "*" });
-    listDatabases(await (await request("api/databases")).json());
-    await openFromServer(name);
-    event.target.reset();
+    if (serverMode) {
+      await putDatabase(name, empty, { "If-None-Match": "*" });
+      await openFromServer(name);
+    } else {
+      await createDatabase(empty, name);
+    }
+    $("newDialog").close();
   } catch (err) {
-    $("status").textContent = err.message;
+    if (err.name !== "AbortError") $("newError").textContent = err.message;
   }
 };
 
@@ -449,17 +545,9 @@ async function autoLoad() {
   };
   try {
     if ((await handle.queryPermission({ mode: "readwrite" })) === "granted") return await open();
-    // The browser needs one click before it allows access again
-    $("reconnectBtn").textContent = "Reconnect " + handle.name;
-    $("reconnectBtn").hidden = false;
-    $("reconnectBtn").onclick = async () => {
-      try {
-        if ((await handle.requestPermission({ mode: "readwrite" })) === "granted") await open();
-      } catch (err) {
-        showError(err);
-      }
-    };
-    $("status").textContent = "Click Reconnect to continue with your last database.";
+    // The browser needs a click before it allows access again
+    showCurrent("none");
+    $("status").textContent = "Pick " + handle.name + " from the database dropdown to reconnect.";
   } catch (err) {
     remember(null); // moved, deleted or unreadable
     await loadFromFolder();
@@ -472,11 +560,20 @@ $("goalForm").onsubmit = async (event) => {
   if (await save((d) => (d.goal = goal))) event.target.reset();
 };
 
-$("addBtn").onclick = () => {
+function openEntry(entry) {
+  editing = entry ? JSON.stringify(entry) : null;
+  $("entryTitle").textContent = entry ? "Edit entry" : "Add entry";
+  $("entrySubmit").textContent = entry ? "Save changes" : "Add";
+  $("date").value = entry ? entry.date : new Date().toLocaleDateString("en-CA");
+  $("type").value = entry ? entry.type : "IN";
+  $("amount").value = entry ? entry.amount : "";
+  $("where").value = entry ? entry.where : "";
+  $("note").value = entry ? entry.note : "";
   $("formError").textContent = "";
   closePlaces();
   $("entryDialog").showModal();
-};
+}
+$("addBtn").onclick = () => openEntry(null);
 $("closeBtn").onclick = () => $("entryDialog").close();
 
 // ---- "Where": a text box with a dropdown of saved places ----
@@ -549,7 +646,13 @@ $("entryForm").onsubmit = async (event) => {
     where: $("where").value.trim(),
     note: $("note").value.trim(),
   };
-  if (await save((d) => d.entries.push(entry))) {
+  const change = (d) => {
+    if (!editing) return d.entries.push(entry);
+    const i = d.entries.findIndex((x) => JSON.stringify(x) === editing);
+    if (i === -1) throw new Error("That entry changed. Reload the page.");
+    d.entries[i] = entry;
+  };
+  if (await save(change)) {
     $("amount").value = "";
     $("where").value = "";
     $("where").value = "";
@@ -650,6 +753,5 @@ function styleSelect(select, label) {
 
 styleSelect($("type"), "Type");
 styleSelect($("dateFormat"), "Date display");
-styleSelect($("dbList"), "Database");
 
 autoLoad();
