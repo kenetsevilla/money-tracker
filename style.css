@@ -323,3 +323,5 @@ td.debt-amount.unpaid { color: #f1ecfb; }
 /* Amounts, dates and signs never split across lines (wide tables scroll instead) */
 td:nth-child(1), td.debt-amount, td.debt-left, td.debt-coming, td.debt-paid, tr.in td:nth-child(3), tr.out td:nth-child(3), .moves b, .stat strong, th { white-space: nowrap; }
 td.note-cell div { width: max-content; max-width: 220px; overflow-wrap: anywhere; }
+
+button.small.icon { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; padding: 6px 8px; }

@@ -245,12 +245,21 @@ function wrapNote(cell) {
   cell.replaceChildren(text);
 }
 
+const ARCHIVE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/></svg>';
+
 function actionButton(label, className, onclick) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.textContent = label;
   btn.className = className;
   btn.onclick = onclick;
+  if (label === "Archive") { // shown as an icon; the name stays for tooltips and screen readers
+    btn.innerHTML = ARCHIVE_ICON;
+    btn.classList.add("icon");
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+  }
   return btn;
 }
 
@@ -270,9 +279,6 @@ function render() {
     : peso(data.goal - balance) + " left to reach " + peso(data.goal);
   $("goalReason").textContent = data.goalNote || "";
   $("goalReason").hidden = !data.goalNote;
-  // Show the current goal so the amount or reason can be changed on its own
-  $("goal").value = data.goal || "";
-  $("goalNote").value = data.goalNote || "";
 
   const archivedCount = data.entries.filter((e) => e.archived).length;
   $("historyTitle").textContent = showArchived ? "Archived" : "History";
@@ -605,7 +611,7 @@ $("goalForm").onsubmit = async (event) => {
   event.preventDefault();
   const goal = Number($("goal").value);
   const goalNote = $("goalNote").value.trim();
-  await save((d) => Object.assign(d, { goal, goalNote }));
+  if (await save((d) => Object.assign(d, { goal, goalNote }))) event.target.reset();
 };
 
 function openEntry(entry) {
