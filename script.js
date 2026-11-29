@@ -4,6 +4,8 @@
 
 let data = { goal: 0, entries: [] };
 let fileHandle = null; // set only when the browser can write to the file directly
+let fromFolder = false; // true when auto-loaded from the folder but not yet connected for saving
+let loaded = false;
 
 const $ = (id) => document.getElementById(id);
 const canWrite = "showOpenFilePicker" in window;
@@ -44,6 +46,38 @@ function serialize(d) {
   return JSON.stringify(d, null, 2) + "\n";
 }
 
+// Remember the last database file (a web page can only store the handle in IndexedDB)
+function store(mode, action) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("savings-tracker", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("files");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction("files", mode);
+      const request = action(tx.objectStore("files"));
+      tx.oncomplete = () => { open.result.close(); resolve(request.result); };
+      tx.onerror = () => reject(tx.error);
+    };
+  });
+}
+
+// Not being able to remember the file must never block loading or saving
+function remember(handle) {
+  if (handle) store("readwrite", (files) => files.put(handle, "last")).catch(() => {});
+  else store("readwrite", (files) => files.delete("last")).catch(() => {});
+}
+
+// Show the main view and tuck the database buttons away
+function showLoaded() {
+  loaded = true;
+  render();
+  $("dbPanel").hidden = true;
+  $("switchBtn").hidden = false;
+  $("switchBtn").setAttribute("aria-expanded", "false");
+  $("reconnectBtn").hidden = true;
+  $("convertBtn").hidden = true;
+}
+
 async function writeFile(text) {
   const stream = await fileHandle.createWritable();
   await stream.write(text);
@@ -61,12 +95,21 @@ function download(text) {
 // Apply a change, then save it to the text file
 async function save(change) {
   try {
+    let handle = fileHandle;
+    if (!handle && fromFolder && canWrite) {
+      [handle] = await window.showOpenFilePicker({ types: jsonTypes });
+    }
     // Re-read first so edits made by hand in the file are kept
-    const next = fileHandle ? parse(await (await fileHandle.getFile()).text()) : structuredClone(data);
+    const next = handle ? parse(await (await handle.getFile()).text()) : structuredClone(data);
     change(next);
-    if (fileHandle) {
-      await writeFile(serialize(next));
-      $("status").textContent = "Saved to " + fileHandle.name;
+    if (handle) {
+      const stream = await handle.createWritable();
+      await stream.write(serialize(next));
+      await stream.close();
+      fileHandle = handle;
+      fromFolder = false;
+      remember(handle);
+      $("status").textContent = "Saved to " + handle.name;
     } else {
       download(serialize(next));
       $("status").textContent = "Downloaded an updated savings_db.json. Replace your old file with it.";
@@ -120,9 +163,18 @@ function load(text, name, handle) {
   const old = !text.trim().startsWith("{");
   data = old ? parseOldText(text) : parse(text);
   fileHandle = old ? null : handle; // never write JSON into the old .txt
-  render();
-  $("app").hidden = old;
-  $("convertBtn").hidden = !old;
+  fromFolder = false;
+  if (old) {
+    loaded = true;
+    $("app").hidden = true;
+    $("switchBtn").hidden = true;
+    $("dbPanel").hidden = false;
+    $("reconnectBtn").hidden = true;
+    $("convertBtn").hidden = false;
+  } else {
+    showLoaded();
+    remember(handle);
+  }
   $("status").textContent = old
     ? "Old text database found. Click the convert button to save it as savings_db.json."
     : "Opened " + name;
@@ -165,8 +217,9 @@ async function createDatabase(db, message) {
       download(serialize(db));
     }
     data = db;
-    render();
-    $("convertBtn").hidden = true;
+    fromFolder = false;
+    showLoaded();
+    remember(fileHandle);
     $("status").textContent = message;
   } catch (err) {
     showError(err);
@@ -175,6 +228,64 @@ async function createDatabase(db, message) {
 
 $("newBtn").onclick = () => createDatabase({ goal: 0, entries: [] }, "New database ready.");
 $("convertBtn").onclick = () => createDatabase(data, "Converted to savings_db.json. Open that file from now on.");
+
+$("switchBtn").onclick = () => {
+  const show = $("dbPanel").hidden;
+  $("dbPanel").hidden = !show;
+  $("switchBtn").setAttribute("aria-expanded", String(show));
+};
+
+// Try the savings_db.json beside index.html (only works when served by a web server)
+async function loadFromFolder() {
+  try {
+    const response = await fetch("savings_db.json", { cache: "no-store" });
+    if (!response.ok) throw new Error("not found");
+    const text = await response.text();
+    if (loaded) return;
+    data = parse(text);
+    fileHandle = null;
+    fromFolder = true;
+    showLoaded();
+    $("status").textContent = canWrite
+      ? "Loaded savings_db.json. On your first change, pick that file so it can be saved."
+      : "Loaded savings_db.json. Changes will download as a new copy.";
+  } catch (err) {
+    if (loaded) return;
+    // A file that exists but is broken should be reported, not hidden
+    $("status").textContent = err instanceof SyntaxError || err.message.startsWith("Entry")
+      ? "savings_db.json could not be read. " + err.message
+      : "Open or create a database to start.";
+  }
+}
+
+// Runs when the page opens: last used file first, then the folder
+async function autoLoad() {
+  let handle = null;
+  if (canWrite) handle = await store("readonly", (files) => files.get("last")).catch(() => null);
+  if (!handle) return loadFromFolder();
+
+  const open = async () => {
+    const file = await handle.getFile();
+    load(await file.text(), file.name, handle);
+  };
+  try {
+    if ((await handle.queryPermission({ mode: "readwrite" })) === "granted") return await open();
+    // The browser needs one click before it allows access again
+    $("reconnectBtn").textContent = "Reconnect " + handle.name;
+    $("reconnectBtn").hidden = false;
+    $("reconnectBtn").onclick = async () => {
+      try {
+        if ((await handle.requestPermission({ mode: "readwrite" })) === "granted") await open();
+      } catch (err) {
+        showError(err);
+      }
+    };
+    $("status").textContent = "Click Reconnect to continue with your last database.";
+  } catch (err) {
+    remember(null); // moved, deleted or unreadable
+    await loadFromFolder();
+  }
+}
 
 $("goalForm").onsubmit = async (event) => {
   event.preventDefault();
@@ -199,3 +310,4 @@ $("entryForm").onsubmit = async (event) => {
 
 // Default the date field to today (local time)
 $("date").value = new Date().toLocaleDateString("en-CA");
+autoLoad();

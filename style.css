@@ -110,3 +110,8 @@ tbody:empty::after { content: "No entries yet."; display: block; padding: 14px 8
 }
 
 #goalForm button { background: #e9d5ff; border-color: #e9d5ff; color: #2e1065; }
+
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+header h1 { margin: 0; }
+#switchBtn { padding: 6px 12px; font-size: 0.85rem; background: var(--mint); border-color: var(--line); }
+#status { margin: 0 0 14px; }

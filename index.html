@@ -8,14 +8,18 @@
 </head>
 <body>
   <main>
-    <h1>Savings Tracker</h1>
+    <header>
+      <h1>Savings Tracker</h1>
+      <button id="switchBtn" type="button" aria-controls="dbPanel" aria-expanded="false" hidden>Switch database</button>
+    </header>
+    <p id="status" role="status">Looking for your database...</p>
 
-    <section class="card">
+    <section id="dbPanel" class="card">
+      <button id="reconnectBtn" type="button" hidden>Reconnect</button>
       <button id="openBtn" type="button">Open savings_db.json</button>
       <button id="newBtn" type="button">Create new database</button>
       <button id="convertBtn" type="button" hidden>Convert to savings_db.json</button>
       <input id="fileInput" type="file" accept=".json,.txt" hidden>
-      <p id="status" role="status">Open your database to start.</p>
     </section>
 
     <div id="app" hidden>
