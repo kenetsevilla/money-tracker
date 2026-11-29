@@ -267,3 +267,16 @@ dialog label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted);
 }
 .layout main { width: 100%; margin: 0; }
 @media (max-width: 760px) { .header-actions { margin-left: 0; } }
+
+/* Sidebar at the screen edge, content centred: equal columns on both sides */
+.layout { display: grid; grid-template-columns: minmax(190px, 1fr) minmax(0, 880px) minmax(190px, 1fr); max-width: none; margin: 0; }
+.sidebar { grid-column: 1; justify-self: start; width: 190px; }
+.layout main { grid-column: 2; max-width: none; }
+@media (max-width: 1100px) {
+  .layout { grid-template-columns: 190px minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { justify-self: stretch; width: auto; }
+  .layout main { grid-column: 1; }
+}
