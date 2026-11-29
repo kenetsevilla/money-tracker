@@ -133,25 +133,67 @@
   ],
   "allowance": [
     {
-      "date": "2026-11-29",
-      "type": "IN",
-      "amount": 2200,
-      "what": "Work",
-      "note": "asdf"
+      "start": "2026-11-29",
+      "end": "2026-11-29",
+      "note": "Earlier entries",
+      "transactions": [
+        {
+          "date": "2026-11-29",
+          "type": "IN",
+          "amount": 2200,
+          "what": "Work",
+          "note": "asdf"
+        },
+        {
+          "date": "2026-11-29",
+          "type": "OUT",
+          "amount": 150,
+          "what": "Food",
+          "note": "asdf"
+        },
+        {
+          "date": "2026-11-29",
+          "type": "IN",
+          "amount": 500,
+          "what": "gf",
+          "note": "f"
+        },
+        {
+          "date": "2026-11-29",
+          "type": "OUT",
+          "amount": 2500,
+          "what": "f",
+          "note": "f"
+        },
+        {
+          "date": "2026-11-29",
+          "type": "OUT",
+          "amount": 25,
+          "what": "ff",
+          "note": "fff"
+        }
+      ]
     },
     {
-      "date": "2026-11-29",
-      "type": "OUT",
-      "amount": 150,
-      "what": "Food",
-      "note": "asdf"
-    },
-    {
-      "date": "2026-11-29",
-      "type": "IN",
-      "amount": 500,
-      "what": "gf",
-      "note": "f"
+      "start": "2026-11-29",
+      "end": "2026-12-05",
+      "note": "",
+      "transactions": [
+        {
+          "date": "2026-11-29",
+          "type": "IN",
+          "amount": 2200,
+          "what": "Work",
+          "note": "test notes"
+        },
+        {
+          "date": "2026-11-29",
+          "type": "OUT",
+          "amount": 1500,
+          "what": "food",
+          "note": "asdf"
+        }
+      ]
     }
   ]
 }

@@ -292,3 +292,17 @@ dialog form > button { margin-top: 12px; }
 td.debt-amount { color: #c4a6ff; font-weight: 700; }
 td.debt-left { color: var(--red); font-weight: 700; }
 td.debt-paid { color: #6ee7b7; font-weight: 700; }
+
+/* Allowance period boxes */
+#allowBoxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 18px; align-items: start; }
+.period { display: flex; flex-direction: column; gap: 6px; margin: 0; min-width: 0; }
+.period h3 { margin: 0; font-size: 1.05rem; }
+.muted { display: block; color: var(--muted); font-size: 0.8rem; }
+.period-left { font-size: 1.8rem; }
+.period-left.negative { color: var(--red); }
+.period-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.moves { list-style: none; margin: 6px 0; padding: 0 10px 0 0; max-height: 220px; overflow-y: auto; }
+.moves li { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.moves li div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.moves button.small { margin: 0; flex: none; }
+.period-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }

@@ -68,9 +68,24 @@ function parse(text) {
   const debts = check(db.debts, "debts", (d) => (d.type === "OWE" || d.type === "OWED") && money(d.amount) &&
     typeof d.person === "string" && typeof d.due === "string" && typeof d.date === "string" &&
     Array.isArray(d.payments) && d.payments.every((p) => p && money(p.amount) && typeof p.date === "string"));
-  const allowance = check(db.allowance, "allowance", (a) => (a.type === "IN" || a.type === "OUT") &&
-    money(a.amount) && typeof a.date === "string" && typeof a.what === "string");
-  return { goal: Number(db.goal), entries, debts, allowance };
+  const isMove = (a) => a && (a.type === "IN" || a.type === "OUT") &&
+    money(a.amount) && typeof a.date === "string" && typeof a.what === "string";
+  // Each allowance item is a period holding its own received/spent records
+  const allowance = check(db.allowance, "allowance", (p) => isMove(p) ||
+    (typeof p.start === "string" && typeof p.end === "string" && Array.isArray(p.transactions) && p.transactions.every(isMove)));
+  const periods = allowance.filter((p) => p.transactions);
+  // Older databases listed records without a period: group them into one (archived ones separately)
+  const loose = allowance.filter((p) => !p.transactions);
+  for (const archived of [false, true]) {
+    const group = loose.filter((x) => Boolean(x.archived) === archived);
+    if (!group.length) continue;
+    const dates = group.map((x) => x.date).sort();
+    const period = { start: dates[0], end: dates[dates.length - 1], note: "Earlier entries",
+      transactions: group.map(({ archived: _, ...move }) => move) };
+    if (archived) period.archived = true;
+    periods.push(period);
+  }
+  return { goal: Number(db.goal), entries, debts, allowance: periods };
 }
 
 // Reads the old savings_db.txt, only used to convert it
@@ -942,58 +957,136 @@ $("payForm").onsubmit = async (event) => {
   else $("payError").textContent = $("status").textContent;
 };
 
-// ---- Allowance ----
-let editingAllow = null;
+// ---- Allowance: one box per period ----
+let editingPeriod = null;
+let movePeriod = null; // the period receiving or spending
+let editingMove = null; // position of the record being edited
 
-function renderAllowance() {
-  const total = (type) => data.allowance.filter((a) => !a.archived && a.type === type)
-    .reduce((sum, a) => sum + toCents(a.amount), 0);
-  $("allowIn").textContent = peso(total("IN") / 100);
-  $("allowOut").textContent = peso(total("OUT") / 100);
-  $("allowLeft").textContent = peso((total("IN") - total("OUT")) / 100);
-  listHeader(data.allowance, allowArchived, "allowTitle", "Allowance", "allowToggle", "addAllowBtn");
+const moveTotal = (moves, type) => moves.filter((m) => m.type === type).reduce((sum, m) => sum + toCents(m.amount), 0);
+const periodName = (p) => showDate(p.start) + " – " + showDate(p.end);
 
-  $("allowRows").replaceChildren();
-  data.allowance.filter((a) => Boolean(a.archived) === allowArchived)
-    .reverse() // newest added on top
-    .forEach((a) => {
-      const kind = a.type === "IN" ? "Received" : "Spent";
-      const { row, cell } = addRow("allowRows",
-        [showDate(a.date), kind, peso(Number(a.amount)), a.what, a.note || ""]);
-      row.className = a.type === "IN" ? "in" : "out";
-      if (!a.archived) cell.append(actionButton("Edit", "small", () => openAllow(a)));
-      cell.append(...archiveButtons("allowance", a, kind + " " + peso(Number(a.amount)) + " on " + showDate(a.date)));
-    });
+function make(tag, className, text) {
+  const element = document.createElement(tag);
+  element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
 }
 
-function openAllow(entry) {
-  editingAllow = entry ? JSON.stringify(entry) : null;
-  $("allowFormTitle").textContent = entry ? "Edit entry" : "Add entry";
-  $("allowSubmit").textContent = entry ? "Save changes" : "Add";
-  $("allowDate").value = entry ? entry.date : todayText();
-  $("allowType").value = entry ? entry.type : "OUT";
-  $("allowAmount").value = entry ? entry.amount : "";
-  $("allowFor").value = entry ? entry.what : "";
-  $("allowNote").value = entry ? entry.note || "" : "";
+function periodBox(p) {
+  const key = JSON.stringify(p);
+  const received = moveTotal(p.transactions, "IN");
+  const spent = moveTotal(p.transactions, "OUT");
+  const box = make("article", "card period");
+  box.append(make("h3", "", periodName(p)));
+  if (p.note) box.append(make("small", "muted", p.note));
+  box.append(make("strong", "period-left" + (received < spent ? " negative" : ""), peso((received - spent) / 100)),
+    make("small", "muted", "Received " + peso(received / 100) + " · Spent " + peso(spent / 100)));
+
+  if (!p.archived) {
+    const buttons = make("div", "period-buttons");
+    buttons.append(actionButton("Receive", "", () => openMove(p, "IN")),
+      actionButton("Spend", "", () => openMove(p, "OUT")));
+    box.append(buttons);
+  }
+
+  const list = make("ul", "moves");
+  p.transactions.map((m, index) => {
+    const item = make("li", "");
+    const info = make("div", "");
+    info.append(make("span", "", m.what), make("small", "muted", showDate(m.date) + (m.note ? " · " + m.note : "")));
+    const amount = make("b", m.type === "IN" ? "debt-amount" : "debt-left",
+      (m.type === "IN" ? "+" : "−") + peso(Number(m.amount)));
+    item.append(info, amount);
+    if (!p.archived) {
+      item.append(actionButton("Edit", "small", () => openMove(p, m.type, index)),
+        actionButton("✕", "small delete", () => ask("Remove record?",
+          m.what + " (" + peso(Number(m.amount)) + ") will be removed.", "Remove", true,
+          changeItem("allowance", key, (all, i) => all[i].transactions.splice(index, 1)))));
+      item.lastChild.setAttribute("aria-label", "Remove");
+    }
+    return item;
+  }).reverse().forEach((item) => list.append(item)); // newest on top
+  box.append(list);
+
+  const actions = make("div", "period-actions");
+  if (!p.archived) actions.append(actionButton("Edit period", "small", () => openPeriod(p)));
+  actions.append(...archiveButtons("allowance", p, "The period " + periodName(p)));
+  box.append(actions);
+  return box;
+}
+
+function renderAllowance() {
+  const moves = data.allowance.filter((p) => !p.archived).flatMap((p) => p.transactions);
+  const received = moveTotal(moves, "IN");
+  const spent = moveTotal(moves, "OUT");
+  $("allowIn").textContent = peso(received / 100);
+  $("allowOut").textContent = peso(spent / 100);
+  $("allowLeft").textContent = peso((received - spent) / 100);
+  listHeader(data.allowance, allowArchived, "allowTitle", "Allowance", "allowToggle", "addAllowBtn");
+
+  const boxes = data.allowance.filter((p) => Boolean(p.archived) === allowArchived)
+    .reverse() // newest added first
+    .map(periodBox);
+  $("allowBoxes").replaceChildren(...boxes);
+  if (!boxes.length) $("allowBoxes").append(make("p", "muted", allowArchived ? "Nothing archived." : "No periods yet."));
+}
+
+function openPeriod(period) {
+  editingPeriod = period ? JSON.stringify(period) : null;
+  $("periodTitle").textContent = period ? "Edit period" : "New period";
+  $("periodSubmit").textContent = period ? "Save changes" : "Create";
+  $("periodStart").value = period ? period.start : todayText();
+  $("periodEnd").value = period ? period.end : "";
+  $("periodNote").value = period ? period.note || "" : "";
+  $("periodError").textContent = "";
+  $("periodDialog").showModal();
+}
+
+$("periodForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const fields = { start: $("periodStart").value, end: $("periodEnd").value, note: $("periodNote").value.trim() };
+  if (fields.end < fields.start) return ($("periodError").textContent = "The end date is before the start date.");
+  const change = editingPeriod
+    ? changeItem("allowance", editingPeriod, (all, i) => (all[i] = { ...all[i], ...fields }))
+    : (d) => d.allowance.push({ ...fields, transactions: [] });
+  if (await save(change)) $("periodDialog").close();
+  else $("periodError").textContent = $("status").textContent;
+};
+
+function openMove(period, type, index) {
+  movePeriod = JSON.stringify(period);
+  editingMove = index === undefined ? null : index;
+  const move = editingMove === null ? null : period.transactions[index];
+  $("allowFormTitle").textContent = move ? "Edit record" : type === "IN" ? "Receive" : "Spend";
+  $("allowSubmit").textContent = move ? "Save changes" : "Add";
+  // Today, kept within the period
+  const today = todayText();
+  $("allowDate").value = move ? move.date : today < period.start ? period.start : today > period.end ? period.end : today;
+  $("allowType").value = type;
+  $("allowAmount").value = move ? move.amount : "";
+  $("allowFor").value = move ? move.what : "";
+  $("allowNote").value = move ? move.note || "" : "";
   $("allowError").textContent = "";
   $("allowDialog").showModal();
 }
 
 $("allowForm").onsubmit = async (event) => {
   event.preventDefault();
-  const fields = {
+  const move = {
     date: $("allowDate").value, type: $("allowType").value, amount: Number($("allowAmount").value),
     what: $("allowFor").value.trim(), note: $("allowNote").value.trim(),
   };
-  const change = editingAllow
-    ? changeItem("allowance", editingAllow, (list, i) => (list[i] = fields))
-    : (d) => d.allowance.push(fields);
+  const change = changeItem("allowance", movePeriod, (all, i) => {
+    if (editingMove === null) all[i].transactions.push(move);
+    else all[i].transactions[editingMove] = move;
+  });
   if (await save(change)) $("allowDialog").close();
   else $("allowError").textContent = $("status").textContent;
 };
+$("periodClose").onclick = () => $("periodDialog").close();
 
 $("addDebtBtn").onclick = () => openDebt(null);
-$("addAllowBtn").onclick = () => openAllow(null);
+$("addAllowBtn").onclick = () => openPeriod(null);
 $("debtClose").onclick = () => $("debtDialog").close();
 $("payClose").onclick = () => $("payDialog").close();
 $("allowClose").onclick = () => $("allowDialog").close();
