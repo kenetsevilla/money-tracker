@@ -984,7 +984,7 @@ function periodBox(p) {
   // Only an indicator: an ended period can still be changed
   const daysOver = Math.round((Date.parse(todayText()) - Date.parse(p.end)) / 86400000);
   if (daysOver > 0) {
-    actions.append(make("span", "ended", "Period ended " + (daysOver === 1 ? "yesterday" : daysOver + " days ago")));
+    actions.append(make("span", "ended", "Period ended " + (daysOver === 1 ? "yesterday" : daysOver + "d ago")));
   }
   if (!p.archived) actions.append(actionButton("Edit period", "small", () => openPeriod(p)));
   actions.append(...archiveButtons("allowance", p, "The period " + periodName(p)));

@@ -213,7 +213,8 @@ tr.overdue td:first-child { color: var(--red); font-weight: 700; }
 .period { display: flex; flex-direction: column; gap: 6px; margin: 0; min-width: 0; height: var(--period-height); }
 .period > * { flex-shrink: 0; }
 .period h3 { margin: 0; font-size: 1.05rem; }
-.ended { min-width: 0; margin-right: auto; padding: 4px 8px; font-size: 0.62rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #fbbf24; background: #000; border: 1px solid #fbbf24; border-radius: 99px; }
+/* The pill keeps one size; its text wraps inside only when it has to */
+.ended { flex: 0 1 166px; min-width: 0; height: 28px; margin-right: auto; display: flex; align-items: center; justify-content: center; padding: 0 6px; text-align: center; line-height: 1.15; font-size: 0.62rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #fbbf24; background: #000; border: 1px solid #fbbf24; border-radius: 99px; }
 .period-left { font-size: 1.8rem; }
 .period-left.negative { color: var(--red); }
 .period-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
