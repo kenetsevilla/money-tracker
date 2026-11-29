@@ -187,3 +187,18 @@ input[type="date"]::-webkit-calendar-picker-indicator { margin-right: 0; }
 .pick { width: 100%; text-align: left; font-weight: 400; color: #f1ecfb; border-color: var(--line); padding-right: 48px; background: #0f0b1a var(--arrow) no-repeat right 11px center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pick:active { transform: none; }
 .pick:hover { filter: none; }
+
+/* Dropdown lists float over the pop-up instead of making it scroll */
+dialog { overflow: visible; }
+
+/* Keep the page from shifting sideways when its scrollbar appears */
+html { scrollbar-gutter: stable; background: #0b0812; }
+
+/* Soft, low-key scrollbars */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(168, 156, 196, 0.35); border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(168, 156, 196, 0.55); }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: rgba(168, 156, 196, 0.35) transparent; }
+}
