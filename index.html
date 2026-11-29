@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Savings Tracker</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Savings Tracker</h1>
+
+    <section class="card">
+      <button id="openBtn" type="button">Open savings_db.json</button>
+      <button id="newBtn" type="button">Create new database</button>
+      <button id="convertBtn" type="button" hidden>Convert to savings_db.json</button>
+      <input id="fileInput" type="file" accept=".json,.txt" hidden>
+      <p id="status" role="status">Open your database to start.</p>
+    </section>
+
+    <div id="app" hidden>
+      <section class="card">
+        <h2>Balance: <span id="balance"></span></h2>
+        <progress id="progress" max="100" value="0"></progress>
+        <p id="goalText"></p>
+        <form id="goalForm">
+          <input id="goal" type="number" min="0" step="0.01" placeholder="Goal amount" required>
+          <button>Set goal</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Add entry</h2>
+        <form id="entryForm">
+          <input id="date" type="date" required>
+          <select id="type">
+            <option value="IN">Deposit</option>
+            <option value="OUT">Withdraw</option>
+          </select>
+          <input id="amount" type="number" min="0.01" step="0.01" placeholder="Amount" required>
+          <input id="where" placeholder="Where (e.g. Bank)">
+          <input id="note" placeholder="Note">
+          <button>Add</button>
+        </form>
+      </section>
+
+      <section class="card table-wrap">
+        <h2>History</h2>
+        <table>
+          <thead>
+            <tr><th>Date</th><th>Type</th><th>Amount</th><th>Where</th><th>Note</th><th></th></tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>
