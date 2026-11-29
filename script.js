@@ -949,6 +949,11 @@ function periodBox(p) {
   const received = moveTotal(p.transactions, "IN");
   const spent = moveTotal(p.transactions, "OUT");
   const box = make("article", "card period");
+  // Only an indicator, sitting on the top border: an ended period can still be changed
+  const daysOver = Math.round((Date.parse(todayText()) - Date.parse(p.end)) / 86400000);
+  if (daysOver > 0) {
+    box.append(make("span", "ended", "Period ended " + (daysOver === 1 ? "yesterday" : daysOver + "d ago")));
+  }
   box.append(make("h3", "", periodName(p)));
   if (p.note) box.append(make("small", "muted", p.note));
   box.append(make("strong", "period-left" + (received < spent ? " negative" : ""), peso((received - spent) / 100)),
@@ -981,12 +986,6 @@ function periodBox(p) {
   box.append(list);
 
   const actions = make("div", "period-actions");
-  // Only an indicator: an ended period can still be changed
-  const daysOver = Math.round((Date.parse(todayText()) - Date.parse(p.end)) / 86400000);
-  if (daysOver > 0) {
-    // \u00a0 keeps words together: if it must wrap, "Period ended" stays on top
-    actions.append(make("span", "ended", "Period\u00a0ended " + (daysOver === 1 ? "yesterday" : daysOver + "d\u00a0ago")));
-  }
   if (!p.archived) actions.append(actionButton("Edit period", "small", () => openPeriod(p)));
   actions.append(...archiveButtons("allowance", p, "The period " + periodName(p)));
   box.append(actions);
@@ -1018,20 +1017,6 @@ function sizePeriods() {
   const gap = 32; // same as the space above the page
   // Never so short that the records disappear on small screens
   list.style.setProperty("--period-height", Math.max(420, window.innerHeight - top - gap) + "px");
-  list.querySelectorAll(".ended").forEach(fitText);
-}
-
-// Shrinks a "Period ended" label until it fits on one line
-function fitText(label) {
-  const text = document.createRange();
-  text.selectNodeContents(label);
-  const tooWide = () => text.getBoundingClientRect().width > label.clientWidth - 12; // 6px padding each side
-  label.style.fontSize = "";
-  label.style.whiteSpace = "nowrap";
-  let size = parseFloat(getComputedStyle(label).fontSize);
-  while (tooWide() && size > 7) label.style.fontSize = (size -= 0.25) + "px";
-  // Too small to read on one line (very narrow screens): use two lines at the normal size
-  if (tooWide()) label.style.fontSize = label.style.whiteSpace = "";
 }
 window.addEventListener("resize", sizePeriods);
 

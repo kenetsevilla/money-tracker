@@ -208,18 +208,18 @@ tr.overdue td:first-child { color: var(--red); font-weight: 700; }
 }
 
 /* ---- Allowance period boxes ---- */
-#allowBoxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 18px; align-items: start; }
+#view-allowance .card-head { margin-bottom: 22px; } /* room for the "Period ended" pill */
+#allowBoxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 26px 18px; align-items: start; }
 /* Every box has the same height, set by script.js to end just above the bottom of the screen */
-.period { display: flex; flex-direction: column; gap: 6px; margin: 0; min-width: 0; height: var(--period-height); }
+.period { position: relative; display: flex; flex-direction: column; gap: 6px; margin: 0; min-width: 0; height: var(--period-height); }
 .period > * { flex-shrink: 0; }
 .period h3 { margin: 0; font-size: 1.05rem; }
-/* The pill keeps one size; its text wraps inside only when it has to */
-.ended { flex: 0 1 166px; min-width: 0; height: 28px; margin-right: auto; display: flex; align-items: center; justify-content: center; padding: 0 6px; text-align: center; line-height: 1.15; font-size: 0.62rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #fbbf24; background: #000; border: 1px solid #fbbf24; border-radius: 99px; }
+/* Fixed-size pill, half above the top right of the box, so it never moves anything inside */
+.ended { position: absolute; top: 0; right: 18px; transform: translateY(-50%); width: 176px; height: 28px; display: flex; align-items: center; justify-content: center; white-space: nowrap; font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #fbbf24; background: #000; border: 1px solid #fbbf24; border-radius: 99px; }
 .period-left { font-size: 1.8rem; }
 .period-left.negative { color: var(--red); }
 .period-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
-.period-actions { display: flex; align-items: center; justify-content: flex-end; }
-.period-actions button { flex: none; }
+.period-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
 .period > .moves { flex: 1; min-height: 0; }
 .moves { list-style: none; margin: 6px 0; padding: 0 10px 0 0; overflow-y: auto; }
 .moves li { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
