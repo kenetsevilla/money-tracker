@@ -216,6 +216,27 @@
           "amount": 222,
           "what": "Food",
           "note": ""
+        },
+        {
+          "date": "2026-11-29",
+          "type": "OUT",
+          "amount": 60,
+          "what": "f",
+          "note": ""
+        },
+        {
+          "date": "2026-11-29",
+          "type": "OUT",
+          "amount": 60,
+          "what": "f",
+          "note": ""
+        },
+        {
+          "date": "2026-11-29",
+          "type": "OUT",
+          "amount": 60,
+          "what": "ff",
+          "note": ""
         }
       ]
     }

@@ -29,7 +29,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403)
         name = unquote(self.path.split("?")[0]).lstrip("/") or "index.html"
         if name == "api/databases":
-            names = sorted(n for n in os.listdir(FOLDER) if DB_NAME.match(n))
+            names = sorted((n for n in os.listdir(FOLDER) if DB_NAME.match(n)), key=str.lower)
             return self.reply(200, json.dumps(names).encode())
         if name not in PAGES and not DB_NAME.match(name):
             return self.reply(404)

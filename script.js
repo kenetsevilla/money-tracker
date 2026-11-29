@@ -212,9 +212,9 @@ function ask(title, text, label, danger, change, done) {
   $("confirmDialog").showModal();
 }
 
-// A limited-width box makes long notes wrap downward instead of widening the table
-function wrapNote(cell) {
-  cell.className = "note-cell";
+// An inner box lets long text wrap downward instead of widening the table
+function wrapText(cell, className) {
+  cell.className = className;
   const text = document.createElement("div");
   text.textContent = cell.textContent;
   cell.replaceChildren(text);
@@ -270,7 +270,8 @@ function render() {
       [showDate(e.date), kind, (e.type === "IN" ? "+" : "−") + peso(e.amount), e.where, e.note]
         .forEach((value) => (row.insertCell().textContent = value));
 
-      wrapNote(row.cells[4]);
+      wrapText(row.cells[3], "name-cell");
+      wrapText(row.cells[4], "note-cell");
       const summary = kind + " of " + peso(e.amount) + " on " + showDate(e.date);
       const key = JSON.stringify(e);
       const edit = (apply) => changeItem("entries", key, apply);
@@ -470,14 +471,11 @@ async function openFromServer(name) {
   serverName = name;
   showLoaded();
   $("status").textContent = "";
-  try { localStorage.setItem("lastDatabase", name); } catch {}
 }
 
 async function startServerMode(names) {
   serverMode = true;
-  let last = null;
-  try { last = localStorage.getItem("lastDatabase"); } catch {}
-  const name = [last, "savings_db.json"].find((n) => names.includes(n));
+  const name = names[0]; // always start with the first .json file, alphabetically
   if (!name) return ($("status").textContent = "Pick a database or click + New to start.");
   await openFromServer(name).catch((err) => ($("status").textContent = name + " could not be read. " + err.message));
 }
@@ -771,6 +769,7 @@ function showView(name) {
   document.querySelectorAll(".sidebar button").forEach((b) =>
     b.toggleAttribute("aria-current", b.dataset.view === name));
   history.replaceState(null, "", "#" + name); // stays on this page after a reload
+  sizePeriods();
 }
 document.querySelectorAll(".sidebar button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
 
@@ -846,7 +845,8 @@ function renderDebts() {
         d.type === "OWE" ? "I owe" : "Owes me", d.person,
         peso(Number(d.amount)), left > 0 ? (d.type === "OWE" ? "−" : "+") + peso(left / 100) : "Paid", d.note || ""]);
       row.cells[3].className = left > 0 ? "debt-amount unpaid" : "debt-amount";
-      wrapNote(row.cells[5]);
+      wrapText(row.cells[2], "name-cell");
+      wrapText(row.cells[5], "note-cell");
       row.cells[4].className = left <= 0 ? "debt-paid" : d.type === "OWE" ? "debt-left" : "debt-coming";
       if (overdue) row.className = "overdue";
       cell.append(actionButton(left > 0 ? "Pay" : "Payments", "small", () => openPayments(d))); // archived too
@@ -999,7 +999,19 @@ function renderAllowance() {
     .map(periodBox);
   $("allowBoxes").replaceChildren(...boxes);
   if (!boxes.length) $("allowBoxes").append(make("p", "muted", allowArchived ? "Nothing archived." : "No periods yet."));
+  sizePeriods();
 }
+
+// Boxes reach from where they start to a small gap above the bottom of the screen
+function sizePeriods() {
+  const list = $("allowBoxes");
+  if (!list.offsetParent) return; // not on screen, so it cannot be measured
+  const top = list.getBoundingClientRect().top + window.scrollY;
+  const gap = 32; // same as the space above the page
+  // Never so short that the records disappear on small screens
+  list.style.setProperty("--period-height", Math.max(420, window.innerHeight - top - gap) + "px");
+}
+window.addEventListener("resize", sizePeriods);
 
 function openPeriod(period) {
   editingPeriod = period ? JSON.stringify(period) : null;

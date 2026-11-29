@@ -176,12 +176,16 @@ progress::-moz-progress-bar { background: #8b5cf6; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 th { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; }
-th, td { text-align: left; padding: 12px 8px; border-bottom: 1px solid var(--line); }
+th, td { text-align: left; padding: 12px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:not(:last-child), td:not(:last-child) { padding-right: 24px; }
 tbody tr:hover { background: var(--hover); }
 tbody:empty::after { content: "No entries yet."; display: block; padding: 14px 8px; color: var(--muted); }
-td.note-cell { color: var(--muted); }
-td.note-cell div { width: max-content; max-width: 220px; overflow-wrap: anywhere; }
-.row-actions { white-space: nowrap; text-align: right; }
+/* The note takes all the free space and wraps there; other columns only fit their content */
+td.note-cell { width: 100%; white-space: normal; color: var(--muted); }
+td.note-cell div { min-width: 160px; overflow-wrap: anywhere; }
+/* Very long places and names wrap instead of squeezing the note */
+td.name-cell div { width: max-content; max-width: 180px; white-space: normal; overflow-wrap: anywhere; }
+.row-actions { text-align: right; }
 #view-debt .row-actions button { margin-left: 4px; }
 
 /* Amount colours. Green: money in or owed to you. Unpaid debt totals stay white. */
@@ -192,18 +196,29 @@ td.debt-amount { color: #c4a6ff; }
 td.debt-amount.unpaid { color: var(--text); }
 tr.overdue td:first-child { color: var(--red); font-weight: 700; }
 
-/* Amounts, dates and signs never split across lines (wide tables scroll instead) */
-th, td:first-child, tr.in td:nth-child(3), tr.out td:nth-child(3), td.debt-amount, td.debt-left, td.debt-coming, td.debt-paid, .moves b, .stat strong { white-space: nowrap; }
+/* Amounts never split across lines */
+.moves b, .stat strong { white-space: nowrap; }
+
+/* Narrower windows: tighter columns, and short words may wrap so the table scrolls less */
+@media (max-width: 1300px) {
+  th:not(:last-child), td:not(:last-child) { padding-right: 8px; }
+  td { white-space: normal; }
+  td:first-child, tr.in td:nth-child(3), tr.out td:nth-child(3), td.debt-amount, td.debt-left, td.debt-coming, td.debt-paid, .row-actions { white-space: nowrap; }
+  td.note-cell div { min-width: 110px; }
+}
 
 /* ---- Allowance period boxes ---- */
 #allowBoxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 18px; align-items: start; }
-.period { display: flex; flex-direction: column; gap: 6px; margin: 0; min-width: 0; }
+/* Every box has the same height, set by script.js to end just above the bottom of the screen */
+.period { display: flex; flex-direction: column; gap: 6px; margin: 0; min-width: 0; height: var(--period-height); }
+.period > * { flex-shrink: 0; }
 .period h3 { margin: 0; font-size: 1.05rem; }
 .period-left { font-size: 1.8rem; }
 .period-left.negative { color: var(--red); }
 .period-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
 .period-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
-.moves { list-style: none; margin: 6px 0; padding: 0 10px 0 0; max-height: 220px; overflow-y: auto; }
+.period > .moves { flex: 1; min-height: 0; }
+.moves { list-style: none; margin: 6px 0; padding: 0 10px 0 0; overflow-y: auto; }
 .moves li { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .moves li div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .moves button.small { margin: 0; flex: none; }
