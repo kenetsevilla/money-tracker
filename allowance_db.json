@@ -75,12 +75,13 @@
       "payments": [
         {
           "date": "2026-11-29",
-          "amount": 40
+          "amount": 80,
+          "note": ""
         },
         {
           "date": "2026-11-29",
-          "amount": 80,
-          "note": ""
+          "amount": 40,
+          "note": "toasted"
         }
       ]
     },
@@ -91,7 +92,43 @@
       "date": "2026-11-29",
       "due": "",
       "note": "",
-      "payments": []
+      "payments": [
+        {
+          "date": "2026-11-29",
+          "amount": 500,
+          "note": ""
+        },
+        {
+          "date": "2026-11-29",
+          "amount": 499,
+          "note": ""
+        }
+      ]
+    },
+    {
+      "type": "OWED",
+      "person": "gg",
+      "amount": 55,
+      "date": "2026-11-29",
+      "due": "",
+      "note": "affffffaaaaaaffffffaaaaaaaa",
+      "payments": [
+        {
+          "date": "2026-11-29",
+          "amount": 1,
+          "note": "test"
+        },
+        {
+          "date": "2026-11-29",
+          "amount": 25,
+          "note": ""
+        },
+        {
+          "date": "2026-11-29",
+          "amount": 2,
+          "note": "spare changing gasjdfpoaijsdpfijaspdof aps djfpaos d faos djpfoai jpsodj fpaoisjdfoajspdf"
+        }
+      ]
     }
   ],
   "allowance": [

@@ -204,7 +204,7 @@ async function save(change) {
 }
 
 // One pop-up for every confirmation
-function ask(title, text, label, danger, change) {
+function ask(title, text, label, danger, change, done) {
   $("confirmTitle").textContent = title;
   $("confirmText").textContent = text;
   $("confirmError").textContent = "";
@@ -212,7 +212,10 @@ function ask(title, text, label, danger, change) {
   $("okBtn").className = danger ? "danger" : "";
   $("okBtn").onclick = async () => {
     $("okBtn").disabled = true;
-    if (await save(change)) $("confirmDialog").close();
+    if (await save(change)) {
+      $("confirmDialog").close();
+      if (done) done();
+    }
     else $("confirmError").textContent = $("status").textContent;
     $("okBtn").disabled = false;
   };
@@ -256,8 +259,7 @@ function render() {
   $("rows").replaceChildren();
   // Newest date first
   data.entries.filter((e) => Boolean(e.archived) === showArchived)
-    .reverse() // same date: the one added last goes on top
-    .sort((a, b) => b.date.localeCompare(a.date))
+    .reverse() // newest added on top
     .forEach((e) => {
       const row = $("rows").insertRow();
       row.className = e.type === "IN" ? "in" : "out";
@@ -846,18 +848,22 @@ function renderDebts() {
   listHeader(data.debts, debtArchived, "debtTitle", "Debts", "debtToggle", "addDebtBtn");
 
   $("debtRows").replaceChildren();
-  // Unpaid first, then by nearest due date
+  $("paidRows").replaceChildren();
+  $("paidSection").hidden = debtArchived; // the archive is a single list
   data.debts.filter((d) => Boolean(d.archived) === debtArchived)
-    .sort((a, b) => (leftCents(a) <= 0) - (leftCents(b) <= 0) || (!a.due) - (!b.due) || a.due.localeCompare(b.due))
+    .reverse() // newest added on top
     .forEach((d) => {
       const left = leftCents(d);
       const overdue = left > 0 && d.due !== "" && d.due < todayText();
-      const { row, cell } = addRow("debtRows", [
-        d.due ? showDate(d.due) + (overdue ? " (overdue)" : "") : "No due date", d.type === "OWE" ? "I owe" : "Owes me", d.person,
+      const { row, cell } = addRow(left <= 0 && !debtArchived ? "paidRows" : "debtRows", [
+        d.due ? showDate(d.due) + (overdue ? " (overdue)" : "") : "No due date",
+        d.type === "OWE" ? "I owe" : "Owes me", d.person,
         peso(Number(d.amount)), left > 0 ? peso(left / 100) : "Paid", d.note || ""]);
+      row.cells[3].className = "debt-amount";
+      row.cells[4].className = left > 0 ? "debt-left" : "debt-paid";
       if (overdue) row.className = "overdue";
       if (!d.archived) {
-        cell.append(actionButton("Pay", "small", () => openPayments(d)),
+        cell.append(actionButton(left > 0 ? "Pay" : "Payments", "small", () => openPayments(d)),
           actionButton("Edit", "small", () => openDebt(d)));
       }
       cell.append(...archiveButtons("debts", d, debtSummary(d)));
@@ -918,12 +924,13 @@ function openPayments(debt) {
       info.append(note);
     }
     item.append(info, actionButton("Remove", "small delete", () => {
-      $("payDialog").close();
+      const position = data.debts.findIndex((x) => JSON.stringify(x) === payingDebt);
       ask("Remove payment?", "The payment of " + text + " will be removed.", "Remove", true,
-        changeItem("debts", payingDebt, (list, i) => list[i].payments.splice(index, 1)));
+        changeItem("debts", payingDebt, (list, i) => list[i].payments.splice(index, 1)),
+        () => openPayments(data.debts[position])); // refresh the list underneath
     }));
     return item;
-  }));
+  }).reverse()); // newest payment on top
   if (!$("payDialog").open) $("payDialog").showModal();
 }
 
@@ -948,8 +955,7 @@ function renderAllowance() {
 
   $("allowRows").replaceChildren();
   data.allowance.filter((a) => Boolean(a.archived) === allowArchived)
-    .reverse() // same date: the one added last goes on top
-    .sort((a, b) => b.date.localeCompare(a.date))
+    .reverse() // newest added on top
     .forEach((a) => {
       const kind = a.type === "IN" ? "Received" : "Spent";
       const { row, cell } = addRow("allowRows",

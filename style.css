@@ -285,3 +285,10 @@ dialog label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted);
 #payList li div { min-width: 0; overflow-wrap: anywhere; }
 #payList small { display: block; margin-top: 2px; font-size: 0.8rem; color: var(--muted); }
 #payList button { flex: none; }
+
+/* Space between the last field and the Add button in pop-ups */
+dialog form > button { margin-top: 12px; }
+
+td.debt-amount { color: #c4a6ff; font-weight: 700; }
+td.debt-left { color: var(--red); font-weight: 700; }
+td.debt-paid { color: #6ee7b7; font-weight: 700; }
