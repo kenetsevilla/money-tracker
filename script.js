@@ -282,6 +282,7 @@ function render() {
       [showDate(e.date), kind, peso(e.amount), e.where, e.note]
         .forEach((value) => (row.insertCell().textContent = value));
 
+      row.cells[4].className = "note-cell";
       const summary = kind + " of " + peso(e.amount) + " on " + showDate(e.date);
       const key = JSON.stringify(e);
       const edit = (apply) => (d) => {
@@ -608,66 +609,80 @@ function openEntry(entry) {
 $("addBtn").onclick = () => openEntry(null);
 $("closeBtn").onclick = () => $("entryDialog").close();
 
-// ---- "Where": a text box with a dropdown of saved places ----
-let activePlace = -1; // highlighted option when using the arrow keys
+// ---- A text box with a dropdown of saved places ----
+// places() returns the current suggestions; the result closes the list
+function placeBox(input, toggle, list, places) {
+  let activePlace = -1; // highlighted option when using the arrow keys
 
-function closePlaces() {
-  $("whereList").hidden = true;
-  $("where").setAttribute("aria-expanded", "false");
-  activePlace = -1;
-}
-
-function pickPlace(place) {
-  $("where").value = place;
-  closePlaces();
-}
-
-// filter is empty when opening, so every saved place shows
-function openPlaces(filter = "") {
-  const matches = savedPlaces.filter((p) => p.toLowerCase().includes(filter.trim().toLowerCase()));
-  if (!matches.length) return closePlaces();
-  $("whereList").replaceChildren(...matches.map((place) => {
-    const item = document.createElement("li");
-    item.setAttribute("role", "option");
-    item.textContent = place;
-    item.onmousedown = (event) => event.preventDefault(); // keep the cursor in the box
-    item.onclick = () => pickPlace(place);
-    return item;
-  }));
-  activePlace = -1;
-  $("whereList").hidden = false;
-  $("where").setAttribute("aria-expanded", "true");
-}
-
-$("where").onclick = () => openPlaces();
-$("where").oninput = () => openPlaces($("where").value);
-$("where").onblur = closePlaces;
-$("whereToggle").onmousedown = (event) => event.preventDefault();
-$("whereToggle").onclick = () => {
-  if (!$("whereList").hidden) return closePlaces();
-  $("where").focus();
-  openPlaces();
-};
-$("where").onkeydown = (event) => {
-  const open = !$("whereList").hidden;
-  const items = [...$("whereList").children];
-  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-    event.preventDefault();
-    if (!open) return openPlaces();
-    const step = event.key === "ArrowDown" ? 1 : -1;
-    activePlace = activePlace < 0 && step < 0 ? items.length - 1 : (activePlace + step + items.length) % items.length;
-    items.forEach((item, i) => item.setAttribute("aria-selected", String(i === activePlace)));
-    items[activePlace].scrollIntoView({ block: "nearest" });
-  } else if (event.key === "Enter" && open && activePlace >= 0) {
-    event.preventDefault();
-    pickPlace(items[activePlace].textContent);
-  } else if (event.key === "Escape" && open) {
-    event.preventDefault(); // close the list, not the whole pop-up
-    closePlaces();
-  } else if (event.key === "Tab") {
-    closePlaces();
+  function close() {
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    activePlace = -1;
   }
-};
+
+  function pickPlace(place) {
+    input.value = place;
+    close();
+  }
+
+  // filter is empty when opening, so every saved place shows
+  function open(filter = "") {
+    const matches = places().filter((p) => p.toLowerCase().includes(filter.trim().toLowerCase()));
+    if (!matches.length) return close();
+    list.replaceChildren(...matches.map((place) => {
+      const item = document.createElement("li");
+      item.setAttribute("role", "option");
+      item.textContent = place;
+      item.onmousedown = (event) => event.preventDefault(); // keep the cursor in the box
+      item.onclick = () => pickPlace(place);
+      return item;
+    }));
+    activePlace = -1;
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+  }
+
+  input.onclick = () => open();
+  input.oninput = () => open(input.value);
+  input.onblur = close;
+  toggle.onmousedown = (event) => event.preventDefault();
+  toggle.onclick = () => {
+    if (!list.hidden) return close();
+    input.focus();
+    open();
+  };
+  input.onkeydown = (event) => {
+    const isOpen = !list.hidden;
+    const items = [...list.children];
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!isOpen) return open();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      activePlace = activePlace < 0 && step < 0 ? items.length - 1 : (activePlace + step + items.length) % items.length;
+      items.forEach((item, i) => item.setAttribute("aria-selected", String(i === activePlace)));
+      items[activePlace].scrollIntoView({ block: "nearest" });
+    } else if (event.key === "Enter" && isOpen && activePlace >= 0) {
+      event.preventDefault();
+      pickPlace(items[activePlace].textContent);
+    } else if (event.key === "Escape" && isOpen) {
+      event.preventDefault(); // close the list, not the whole pop-up
+      close();
+    } else if (event.key === "Tab") {
+      close();
+    }
+  };
+  return close;
+}
+
+// Each saved name once, ignoring capital letters (first spelling wins)
+function uniquePlaces(names) {
+  const found = new Map(names.map((n) => n.trim()).filter(Boolean).reverse().map((n) => [n.toLowerCase(), n]));
+  return [...found.values()].sort((a, b) => a.localeCompare(b));
+}
+
+const closePlaces = placeBox($("where"), $("whereToggle"), $("whereList"), () => savedPlaces);
+const closeAllowPlaces = placeBox($("allowFor"), $("allowForToggle"), $("allowList"),
+  () => uniquePlaces(data.allowance.flatMap((p) => p.transactions.map((m) => m.what))));
 
 $("entryForm").onsubmit = async (event) => {
   event.preventDefault();
@@ -875,6 +890,7 @@ function renderDebts() {
         d.type === "OWE" ? "I owe" : "Owes me", d.person,
         peso(Number(d.amount)), left > 0 ? peso(left / 100) : "Paid", d.note || ""]);
       row.cells[3].className = "debt-amount";
+      row.cells[5].className = "note-cell";
       row.cells[4].className = left > 0 ? "debt-left" : "debt-paid";
       if (overdue) row.className = "overdue";
       if (!d.archived) {
@@ -994,7 +1010,7 @@ function periodBox(p) {
     const item = make("li", "");
     const info = make("div", "");
     info.append(make("span", "", m.what), make("small", "muted", showDate(m.date) + (m.note ? " · " + m.note : "")));
-    const amount = make("b", m.type === "IN" ? "debt-amount" : "debt-left",
+    const amount = make("b", m.type === "IN" ? "money-in" : "money-out",
       (m.type === "IN" ? "+" : "−") + peso(Number(m.amount)));
     item.append(info, amount);
     if (!p.archived) {
@@ -1067,6 +1083,7 @@ function openMove(period, type, index) {
   $("allowFor").value = move ? move.what : "";
   $("allowNote").value = move ? move.note || "" : "";
   $("allowError").textContent = "";
+  closeAllowPlaces();
   $("allowDialog").showModal();
 }
 

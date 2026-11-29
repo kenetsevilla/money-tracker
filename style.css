@@ -159,8 +159,8 @@ button.danger { background: #be123c; border-color: #be123c; }
 select { appearance: none; -webkit-appearance: none; padding-right: 48px; background: #0f0b1a var(--arrow) no-repeat right 23px center; }
 .combo { position: relative; display: grid; }
 .combo input { width: 100%; padding-right: 56px; }
-#whereToggle { position: absolute; top: 1px; bottom: 1px; right: 8px; width: 46px; padding: 0; border: 0; background: var(--arrow) no-repeat center; }
-#whereToggle:active { transform: none; }
+.combo-toggle { position: absolute; top: 1px; bottom: 1px; right: 8px; width: 46px; padding: 0; border: 0; background: var(--arrow) no-repeat center; }
+.combo-toggle:active { transform: none; }
 .listbox { position: absolute; z-index: 1; top: calc(100% + 4px); left: 0; right: 0; max-height: 160px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; background: #0f0b1a; border: 1px solid var(--line); border-radius: 10px; }
 .listbox li { padding: 8px 12px; border-radius: 6px; cursor: pointer; }
 .listbox li:hover, .listbox li[aria-selected="true"] { background: var(--green); }
@@ -174,7 +174,7 @@ input:focus { caret-color: #f1ecfb; }
 
 /* Icons sit as far from the right edge as the text sits from the left */
 select { background-position: right 11px center; }
-#whereToggle { right: 1px; width: 38px; }
+.combo-toggle { right: 1px; width: 38px; }
 input[type="date"] { padding-right: 12px; }
 input[type="date"]::-webkit-calendar-picker-indicator { margin-right: 0; }
 
@@ -306,3 +306,7 @@ td.debt-paid { color: #6ee7b7; font-weight: 700; }
 .moves li div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .moves button.small { margin: 0; flex: none; }
 .period-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+
+td.note-cell { color: var(--muted); }
+.money-in { color: #6ee7b7; }
+.money-out { color: var(--red); }

@@ -121,7 +121,7 @@
           <input id="amount" type="number" min="0.01" step="0.01" placeholder="Amount" required>
           <div class="combo">
         <input id="where" role="combobox" aria-label="Where" aria-controls="whereList" aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="Where" required pattern=".*\S.*" title="Please fill out this field">
-        <button id="whereToggle" type="button" aria-label="Show saved places" tabindex="-1"></button>
+        <button id="whereToggle" class="combo-toggle" type="button" aria-label="Show saved places" tabindex="-1"></button>
         <ul id="whereList" class="listbox" role="listbox" hidden></ul>
       </div>
           <input id="note" placeholder="Note (optional)" aria-label="Note">
@@ -215,7 +215,11 @@
         <option value="OUT">Spent</option>
       </select>
       <input id="allowAmount" type="number" min="0.01" step="0.01" placeholder="Amount" aria-label="Amount" required>
-      <input id="allowFor" placeholder="For (e.g. Food, Weekly allowance)" aria-label="For" required pattern=".*\S.*">
+      <div class="combo">
+        <input id="allowFor" role="combobox" aria-label="Where" aria-controls="allowList" aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="Where" required pattern=".*\S.*" title="Please fill out this field">
+        <button id="allowForToggle" class="combo-toggle" type="button" aria-label="Show saved places" tabindex="-1"></button>
+        <ul id="allowList" class="listbox" role="listbox" hidden></ul>
+      </div>
       <input id="allowNote" placeholder="Note (optional)" aria-label="Note">
       <button id="allowSubmit">Add</button>
     </form>
