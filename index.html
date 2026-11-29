@@ -73,7 +73,11 @@
             <option value="OUT">Withdraw</option>
           </select>
           <input id="amount" type="number" min="0.01" step="0.01" placeholder="Amount" required>
-          <input id="where" placeholder="Where (e.g. Bank)">
+          <select id="wherePick" aria-label="Where">
+        <option value="">Where (optional)</option>
+        <option value="__new__">+ Add new place</option>
+      </select>
+      <input id="where" placeholder="New place (e.g. Bank)" aria-label="New place" hidden>
           <input id="note" placeholder="Note">
           <button>Add</button>
         </form>

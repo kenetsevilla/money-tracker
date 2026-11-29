@@ -191,6 +191,15 @@ function render() {
   $("archiveToggle").textContent = showArchived ? "Back to history" : "Archived (" + archivedCount + ")";
   $("addBtn").hidden = showArchived;
 
+  // Suggest each saved "Where" once, ignoring capital letters (first spelling wins)
+  const places = new Map(data.entries.filter((e) => e.where.trim()).reverse()
+    .map((e) => [e.where.trim().toLowerCase(), e.where.trim()]));
+  $("wherePick").replaceChildren(
+    new Option("Where (optional)", ""),
+    ...[...places.values()].sort((a, b) => a.localeCompare(b)).map((place) => new Option(place, place)),
+    new Option("+ Add new place", "__new__"));
+  $("where").hidden = true;
+
   $("rows").replaceChildren();
   // Newest date first
   data.entries.filter((e) => Boolean(e.archived) === showArchived)
@@ -436,17 +445,26 @@ $("addBtn").onclick = () => {
 };
 $("closeBtn").onclick = () => $("entryDialog").close();
 
+// The text box only appears for a new place
+$("wherePick").onchange = () => {
+  $("where").hidden = $("wherePick").value !== "__new__";
+  if (!$("where").hidden) $("where").focus();
+};
+
 $("entryForm").onsubmit = async (event) => {
   event.preventDefault();
   const entry = {
     date: $("date").value,
     type: $("type").value,
     amount: Number($("amount").value),
-    where: $("where").value.trim(),
+    where: ($("wherePick").value === "__new__" ? $("where").value : $("wherePick").value).trim(),
     note: $("note").value.trim(),
   };
   if (await save((d) => d.entries.push(entry))) {
     $("amount").value = "";
+    $("where").value = "";
+    $("wherePick").value = "";
+    $("where").hidden = true;
     $("note").value = "";
     $("entryDialog").close();
   } else {
