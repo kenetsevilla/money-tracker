@@ -165,3 +165,6 @@ select { appearance: none; -webkit-appearance: none; padding-right: 48px; backgr
 #whereList { position: absolute; z-index: 1; top: calc(100% + 4px); left: 0; right: 0; max-height: 160px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; background: #0f0b1a; border: 1px solid var(--line); border-radius: 10px; }
 #whereList li { padding: 8px 12px; border-radius: 6px; cursor: pointer; }
 #whereList li:hover, #whereList li[aria-selected="true"] { background: var(--green); }
+
+/* Line the calendar icon up with the dropdown arrows */
+input[type="date"]::-webkit-calendar-picker-indicator { margin-right: 7px; }
