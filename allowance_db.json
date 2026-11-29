@@ -1,5 +1,6 @@
 {
-  "goal": 500,
+  "goal": 2500,
+  "goalNote": "",
   "entries": [
     {
       "date": "2026-11-27",
@@ -27,7 +28,15 @@
       "type": "IN",
       "amount": 500,
       "where": "asdf",
-      "note": "ff"
+      "note": "fffasdfas d f a s d fa sd fa s df f as  df a sdf a sd f a sdf     f f f f f f f f  ffffasdf"
+    },
+    {
+      "date": "2026-11-29",
+      "type": "IN",
+      "amount": 25555,
+      "where": "f",
+      "note": "",
+      "archived": true
     }
   ],
   "debts": [
@@ -172,7 +181,8 @@
           "what": "ff",
           "note": "fff"
         }
-      ]
+      ],
+      "archived": true
     },
     {
       "start": "2026-11-29",
@@ -192,6 +202,20 @@
           "amount": 1500,
           "what": "food",
           "note": "asdf"
+        }
+      ]
+    },
+    {
+      "start": "2026-11-29",
+      "end": "2026-11-29",
+      "note": "Test",
+      "transactions": [
+        {
+          "date": "2026-11-29",
+          "type": "IN",
+          "amount": 222,
+          "what": "Food",
+          "note": ""
         }
       ]
     }

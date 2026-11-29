@@ -85,7 +85,7 @@ function parse(text) {
     if (archived) period.archived = true;
     periods.push(period);
   }
-  return { goal: Number(db.goal), entries, debts, allowance: periods };
+  return { goal: Number(db.goal), goalNote: String(db.goalNote || ""), entries, debts, allowance: periods };
 }
 
 // Reads the old savings_db.txt, only used to convert it
@@ -237,6 +237,14 @@ function ask(title, text, label, danger, change, done) {
   $("confirmDialog").showModal();
 }
 
+// A limited-width box makes long notes wrap downward instead of widening the table
+function wrapNote(cell) {
+  cell.className = "note-cell";
+  const text = document.createElement("div");
+  text.textContent = cell.textContent;
+  cell.replaceChildren(text);
+}
+
 function actionButton(label, className, onclick) {
   const btn = document.createElement("button");
   btn.type = "button";
@@ -260,6 +268,11 @@ function render() {
   $("goalText").textContent = !data.goal ? "No goal set yet."
     : balance >= data.goal ? "Goal of " + peso(data.goal) + " reached!"
     : peso(data.goal - balance) + " left to reach " + peso(data.goal);
+  $("goalReason").textContent = data.goalNote || "";
+  $("goalReason").hidden = !data.goalNote;
+  // Show the current goal so the amount or reason can be changed on its own
+  $("goal").value = data.goal || "";
+  $("goalNote").value = data.goalNote || "";
 
   const archivedCount = data.entries.filter((e) => e.archived).length;
   $("historyTitle").textContent = showArchived ? "Archived" : "History";
@@ -282,7 +295,7 @@ function render() {
       [showDate(e.date), kind, (e.type === "IN" ? "+" : "−") + peso(e.amount), e.where, e.note]
         .forEach((value) => (row.insertCell().textContent = value));
 
-      row.cells[4].className = "note-cell";
+      wrapNote(row.cells[4]);
       const summary = kind + " of " + peso(e.amount) + " on " + showDate(e.date);
       const key = JSON.stringify(e);
       const edit = (apply) => (d) => {
@@ -555,6 +568,7 @@ $("resetBtn").onclick = () => {
   ask("Reset database?", "All savings, debts and allowance in " + name + " will be erased. This cannot be undone.",
     "Reset", true, (d) => {
       d.goal = 0;
+      d.goalNote = "";
       d.entries = [];
       d.debts = [];
       d.allowance = [];
@@ -590,7 +604,8 @@ async function autoLoad() {
 $("goalForm").onsubmit = async (event) => {
   event.preventDefault();
   const goal = Number($("goal").value);
-  if (await save((d) => (d.goal = goal))) event.target.reset();
+  const goalNote = $("goalNote").value.trim();
+  await save((d) => Object.assign(d, { goal, goalNote }));
 };
 
 function openEntry(entry) {
@@ -885,12 +900,13 @@ function renderDebts() {
     .forEach((d) => {
       const left = leftCents(d);
       const overdue = left > 0 && d.due !== "" && d.due < todayText();
-      const { row, cell } = addRow(left <= 0 && !debtArchived ? "paidRows" : "debtRows", [
-        d.due ? showDate(d.due) + (overdue ? " (overdue)" : "") : "No due date",
+      const paid = left <= 0 && !debtArchived; // listed under "Fully paid"
+      const { row, cell } = addRow(paid ? "paidRows" : "debtRows", [
+        paid ? showDate(d.date) : d.due ? showDate(d.due) + (overdue ? " (overdue)" : "") : "No due date",
         d.type === "OWE" ? "I owe" : "Owes me", d.person,
         peso(Number(d.amount)), left > 0 ? (d.type === "OWE" ? "−" : "+") + peso(left / 100) : "Paid", d.note || ""]);
       row.cells[3].className = left > 0 ? "debt-amount unpaid" : "debt-amount";
-      row.cells[5].className = "note-cell";
+      wrapNote(row.cells[5]);
       row.cells[4].className = left <= 0 ? "debt-paid" : d.type === "OWE" ? "debt-left" : "debt-coming";
       if (overdue) row.className = "overdue";
       if (!d.archived) {

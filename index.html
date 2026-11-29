@@ -43,8 +43,10 @@
         <h2>Balance: <span id="balance"></span></h2>
         <progress id="progress" max="100" value="0"></progress>
         <p id="goalText"></p>
+        <small id="goalReason" class="muted" hidden></small>
         <form id="goalForm">
-          <input id="goal" type="number" min="0" step="0.01" placeholder="Goal amount" required>
+          <input id="goal" type="number" min="0" step="0.01" placeholder="Goal amount" aria-label="Goal amount" required>
+          <input id="goalNote" placeholder="Reason (optional)" aria-label="Goal reason">
           <button>Set goal</button>
         </form>
       </section>
@@ -83,7 +85,7 @@
         <section id="paidSection" class="card table-wrap">
           <div class="card-head"><h2>Fully paid</h2></div>
           <table>
-            <thead><tr><th>Due</th><th>Type</th><th>Person</th><th>Amount</th><th>Left</th><th>Note</th><th></th></tr></thead>
+            <thead><tr><th>Date borrowed</th><th>Type</th><th>Person</th><th>Amount</th><th>Left</th><th>Note</th><th></th></tr></thead>
             <tbody id="paidRows"></tbody>
           </table>
         </section>
