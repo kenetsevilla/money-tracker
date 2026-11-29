@@ -168,3 +168,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 48px; backgr
 
 /* Line the calendar icon up with the dropdown arrows */
 input[type="date"]::-webkit-calendar-picker-indicator { margin-right: 7px; }
+
+/* Show the text cursor only in the box being typed in */
+html, dialog, input { caret-color: transparent; }
+input:focus { caret-color: #f1ecfb; }
