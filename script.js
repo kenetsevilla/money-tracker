@@ -1,6 +1,13 @@
-// Database format (savings_db.json):
-//   { "goal": 30000, "entries": [ { "date": "2026-12-01", "type": "IN",
-//     "amount": 2500, "where": "Bank", "note": "Payday" } ] }
+// Database format (any .json file the app opens or creates):
+//   {
+//     "goal": 30000, "goalNote": "Laptop",
+//     "entries":   [{ "date", "type": "IN" | "OUT", "amount", "where", "note" }],
+//     "debts":     [{ "type": "OWE" | "OWED", "person", "amount", "date", "due", "note",
+//                     "payments": [{ "date", "amount", "note" }] }],
+//     "allowance": [{ "start", "end", "note",
+//                     "transactions": [{ "date", "type": "IN" | "OUT", "amount", "what", "note" }] }]
+//   }
+// Dates are YYYY-MM-DD ("due" is "" when there is none). Archived items have "archived": true.
 
 let data = { goal: 0, entries: [] };
 let fileHandle = null; // set only when the browser can write to the file directly
@@ -10,13 +17,15 @@ let openName = ""; // file name of the open database
 let serverName = null; // database file in use when running through server.py
 let serverMode = false;
 let showArchived = false;
-let savedPlaces = [];
+let debtArchived = false;
+let allowArchived = false;
 let editing = null; // the entry being edited, or null when adding
 
 const $ = (id) => document.getElementById(id);
 const canWrite = "showOpenFilePicker" in window;
 const jsonTypes = [{ description: "JSON file", accept: { "application/json": [".json"] } }];
-const openTypes = [{ description: "Savings database", accept: { "application/json": [".json"], "text/plain": [".txt"] } }];
+const toCents = (n) => Math.round(n * 100);
+const todayText = () => new Date().toLocaleDateString("en-CA"); // local date as YYYY-MM-DD
 const peso = (n) => "₱" + n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // ---- Date display (only changes how dates look; the file keeps YYYY-MM-DD) ----
@@ -59,7 +68,7 @@ function parse(text) {
     if (e.archived === true) entry.archived = true;
     return entry;
   });
-  // Older databases have no debts or allowance yet
+  // A new database has no debts or allowance yet
   const money = (n) => Number(n) > 0;
   const check = (list, name, valid) => (list || []).map((x, i) => {
     if (!x || !valid(x)) throw new Error("Entry " + (i + 1) + " in " + name + " has a missing or wrong value.");
@@ -71,35 +80,9 @@ function parse(text) {
   const isMove = (a) => a && (a.type === "IN" || a.type === "OUT") &&
     money(a.amount) && typeof a.date === "string" && typeof a.what === "string";
   // Each allowance item is a period holding its own received/spent records
-  const allowance = check(db.allowance, "allowance", (p) => isMove(p) ||
-    (typeof p.start === "string" && typeof p.end === "string" && Array.isArray(p.transactions) && p.transactions.every(isMove)));
-  const periods = allowance.filter((p) => p.transactions);
-  // Older databases listed records without a period: group them into one (archived ones separately)
-  const loose = allowance.filter((p) => !p.transactions);
-  for (const archived of [false, true]) {
-    const group = loose.filter((x) => Boolean(x.archived) === archived);
-    if (!group.length) continue;
-    const dates = group.map((x) => x.date).sort();
-    const period = { start: dates[0], end: dates[dates.length - 1], note: "Earlier entries",
-      transactions: group.map(({ archived: _, ...move }) => move) };
-    if (archived) period.archived = true;
-    periods.push(period);
-  }
-  return { goal: Number(db.goal), goalNote: String(db.goalNote || ""), entries, debts, allowance: periods };
-}
-
-// Reads the old savings_db.txt, only used to convert it
-function parseOldText(text) {
-  const db = { goal: 0, entries: [] };
-  text.split(/\r?\n/).forEach((line, i) => {
-    if (!line.trim() || line.startsWith("#")) return;
-    const [kind, ...f] = line.split("|");
-    if (kind === "GOAL") db.goal = Number(f[0]);
-    // Anything after the 4th "|" stays part of the note
-    else if (kind === "ENTRY") db.entries.push({ date: f[0], type: f[1], amount: f[2], where: f[3], note: f.slice(4).join("|") });
-    else throw new Error("Cannot read line " + (i + 1) + ": " + line);
-  });
-  return parse(JSON.stringify(db));
+  const allowance = check(db.allowance, "allowance", (p) => typeof p.start === "string" &&
+    typeof p.end === "string" && Array.isArray(p.transactions) && p.transactions.every(isMove));
+  return { goal: Number(db.goal), goalNote: String(db.goalNote || ""), entries, debts, allowance };
 }
 
 function serialize(d) {
@@ -150,14 +133,7 @@ function showLoaded() {
   showArchived = debtArchived = allowArchived = false;
   render();
   $("gearBtn").hidden = false;
-  $("convertBtn").hidden = true;
   showCurrent(serverMode ? serverName : fileHandle ? fileHandle.name : openName || "savings_db.json");
-}
-
-async function writeFile(text) {
-  const stream = await fileHandle.createWritable();
-  await stream.write(text);
-  await stream.close();
 }
 
 const NO_SAVE = "This browser cannot save to the file. Start the app with server.py (or start.bat).";
@@ -182,7 +158,7 @@ function putDatabase(name, db, extra) {
   });
 }
 
-// Apply a change, then save it to the text file
+// Apply a change, then save it to the database file
 async function save(change) {
   try {
     let handle = fileHandle;
@@ -198,7 +174,6 @@ async function save(change) {
     change(next);
     if (serverMode) {
       await putDatabase(serverName, next);
-      $("status").textContent = "";
     } else {
       const stream = await handle.createWritable();
       await stream.write(serialize(next));
@@ -207,8 +182,8 @@ async function save(change) {
       fromFolder = false;
       remember(handle);
       showCurrent(handle.name);
-      $("status").textContent = "";
     }
+    $("status").textContent = "";
     data = next;
     render();
     return true;
@@ -285,13 +260,7 @@ function render() {
   $("archiveToggle").textContent = showArchived ? "Back to history" : "Archived (" + archivedCount + ")";
   $("addBtn").hidden = showArchived;
 
-  // Suggest each saved "Where" once, ignoring capital letters (first spelling wins)
-  const places = new Map(data.entries.filter((e) => e.where.trim()).reverse()
-    .map((e) => [e.where.trim().toLowerCase(), e.where.trim()]));
-  savedPlaces = [...places.values()].sort((a, b) => a.localeCompare(b));
-
   $("rows").replaceChildren();
-  // Newest date first
   data.entries.filter((e) => Boolean(e.archived) === showArchived)
     .reverse() // newest added on top
     .forEach((e) => {
@@ -304,11 +273,7 @@ function render() {
       wrapNote(row.cells[4]);
       const summary = kind + " of " + peso(e.amount) + " on " + showDate(e.date);
       const key = JSON.stringify(e);
-      const edit = (apply) => (d) => {
-        const i = d.entries.findIndex((x) => JSON.stringify(x) === key);
-        if (i === -1) throw new Error("That entry changed. Reload the page.");
-        apply(d.entries, i);
-      };
+      const edit = (apply) => changeItem("entries", key, apply);
       const cell = row.insertCell();
       cell.className = "row-actions";
       if (!showArchived) {
@@ -330,23 +295,13 @@ function render() {
 
 // handle is null when the browser cannot write to the file directly
 function load(text, name, handle) {
-  const old = !text.trim().startsWith("{");
-  const db = old ? parseOldText(text) : parse(text);
-  data = db;
-  fileHandle = old ? null : handle; // never write JSON into the old .txt
+  data = parse(text);
+  fileHandle = handle;
   fromFolder = false;
   openName = name;
-  if (old) {
-    loaded = true;
-    $("app").hidden = true;
-    $("gearBtn").hidden = true;
-    showCurrent(name);
-    $("convertBtn").hidden = false;
-  } else {
-    showLoaded();
-    remember(handle);
-  }
-  $("status").textContent = old ? "Old text database. Click Convert to .json to continue." : "";
+  showLoaded();
+  remember(handle);
+  $("status").textContent = "";
 }
 
 function showError(err) {
@@ -356,9 +311,8 @@ function showError(err) {
 
 // With server.py, a file picked from anywhere is copied into the app folder
 async function importToServer(file) {
-  const text = await file.text();
-  const db = text.trim().startsWith("{") ? parse(text) : parseOldText(text);
-  const name = file.name.replace(/\.(json|txt)$/i, "").replace(/[^A-Za-z0-9_ \-]+/g, " ").trim().slice(0, 55) + ".json";
+  const db = parse(await file.text());
+  const name = file.name.replace(/\.json$/i, "").replace(/[^A-Za-z0-9_ \-]+/g, " ").trim().slice(0, 55) + ".json";
   const names = await (await request("api/databases")).json();
   if (!names.includes(name)) {
     await putDatabase(name, db, { "If-None-Match": "*" });
@@ -375,7 +329,7 @@ $("openBtn").onclick = async () => {
   closeMenu();
   if (serverMode || !canWrite) return $("fileInput").click();
   try {
-    const [handle] = await window.showOpenFilePicker({ types: openTypes });
+    const [handle] = await window.showOpenFilePicker({ types: jsonTypes });
     const file = await handle.getFile();
     load(await file.text(), file.name, handle);
   } catch (err) {
@@ -485,8 +439,6 @@ function openNewDialog() {
 }
 $("newDbBtn").onclick = openNewDialog;
 $("newClose").onclick = () => $("newDialog").close();
-$("convertBtn").onclick = () =>
-  createDatabase(data, "savings_db.json").catch(showError);
 
 // Try the savings_db.json beside index.html (only works when served by a web server)
 async function loadFromFolder() {
@@ -557,8 +509,7 @@ $("archiveToggle").onclick = () => {
   render();
 };
 // Each choice is previewed with today's date
-const today = new Date().toLocaleDateString("en-CA");
-$("dateFormat").replaceChildren(...Object.keys(DATE_FORMATS).map((key) => new Option(showDate(today, key), key)));
+$("dateFormat").replaceChildren(...Object.keys(DATE_FORMATS).map((key) => new Option(showDate(todayText(), key), key)));
 $("dateFormat").value = dateFormat;
 $("dateFormat").onchange = () => {
   dateFormat = $("dateFormat").value;
@@ -618,7 +569,7 @@ function openEntry(entry) {
   editing = entry ? JSON.stringify(entry) : null;
   $("entryTitle").textContent = entry ? "Edit entry" : "Add entry";
   $("entrySubmit").textContent = entry ? "Save changes" : "Add";
-  $("date").value = entry ? entry.date : new Date().toLocaleDateString("en-CA");
+  $("date").value = entry ? entry.date : todayText();
   $("type").value = entry ? entry.type : "IN";
   $("amount").value = entry ? entry.amount : "";
   $("where").value = entry ? entry.where : "";
@@ -701,7 +652,8 @@ function uniquePlaces(names) {
   return [...found.values()].sort((a, b) => a.localeCompare(b));
 }
 
-const closePlaces = placeBox($("where"), $("whereToggle"), $("whereList"), () => savedPlaces);
+const closePlaces = placeBox($("where"), $("whereToggle"), $("whereList"),
+  () => uniquePlaces(data.entries.map((e) => e.where)));
 const closeAllowPlaces = placeBox($("allowFor"), $("allowForToggle"), $("allowList"),
   () => uniquePlaces(data.allowance.flatMap((p) => p.transactions.map((m) => m.what))));
 
@@ -714,26 +666,13 @@ $("entryForm").onsubmit = async (event) => {
     where: $("where").value.trim(),
     note: $("note").value.trim(),
   };
-  const change = (d) => {
-    if (!editing) return d.entries.push(entry);
-    const i = d.entries.findIndex((x) => JSON.stringify(x) === editing);
-    if (i === -1) throw new Error("That entry changed. Reload the page.");
-    d.entries[i] = entry;
-  };
-  if (await save(change)) {
-    $("amount").value = "";
-    $("where").value = "";
-    $("where").value = "";
-    closePlaces();
-    $("note").value = "";
-    $("entryDialog").close();
-  } else {
-    $("formError").textContent = $("status").textContent; // the page behind is covered
-  }
+  const change = editing
+    ? changeItem("entries", editing, (list, i) => (list[i] = entry))
+    : (d) => d.entries.push(entry);
+  if (await save(change)) $("entryDialog").close();
+  else $("formError").textContent = $("status").textContent; // the page behind is covered
 };
 
-// Default the date field to today (local time)
-$("date").value = new Date().toLocaleDateString("en-CA");
 // ---- Replace each <select> with a dropdown that looks like "Where" ----
 // The hidden <select> still holds the options and the value.
 function styleSelect(select, label) {
@@ -835,12 +774,7 @@ function showView(name) {
 }
 document.querySelectorAll(".sidebar button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
 
-// ---- Shared helpers for debt and allowance ----
-let debtArchived = false;
-let allowArchived = false;
-const toCents = (n) => Math.round(n * 100);
-const todayText = () => new Date().toLocaleDateString("en-CA");
-
+// ---- Shared list helpers ----
 // Change or remove one item, found by its exact content
 function changeItem(listName, key, apply) {
   return (d) => {

@@ -34,8 +34,7 @@
       </div>
     </header>
     <p id="status" role="status"></p>
-    <button id="convertBtn" type="button" hidden>Convert to .json</button>
-    <input id="fileInput" type="file" accept=".json,.txt" hidden>
+    <input id="fileInput" type="file" accept=".json" hidden>
 
     <div id="app" hidden>
       <div id="view-savings">
@@ -54,8 +53,8 @@
       <section class="card table-wrap">
         <div class="card-head">
           <h2 id="historyTitle">History</h2>
-          <button id="archiveToggle" type="button">Archived (0)</button>
-          <button id="addBtn" type="button" aria-haspopup="dialog">+ Add entry</button>
+          <button id="archiveToggle" class="toggle" type="button">Archived (0)</button>
+          <button id="addBtn" class="add" type="button" aria-haspopup="dialog">+ Add entry</button>
         </div>
         <table>
           <thead>
@@ -112,29 +111,29 @@
   <dialog id="entryDialog" aria-labelledby="entryTitle">
     <div class="card-head">
       <h2 id="entryTitle">Add entry</h2>
-      <button id="closeBtn" type="button" aria-label="Close">✕</button>
+      <button id="closeBtn" class="close" type="button" aria-label="Close">✕</button>
     </div>
     <form id="entryForm">
-          <input id="date" type="date" required>
-          <select id="type">
-            <option value="IN">Deposit</option>
-            <option value="OUT">Withdraw</option>
-          </select>
-          <input id="amount" type="number" min="0.01" step="0.01" placeholder="Amount" required>
-          <div class="combo">
+      <input id="date" type="date" required>
+      <select id="type">
+        <option value="IN">Deposit</option>
+        <option value="OUT">Withdraw</option>
+      </select>
+      <input id="amount" type="number" min="0.01" step="0.01" placeholder="Amount" required>
+      <div class="combo">
         <input id="where" role="combobox" aria-label="Where" aria-controls="whereList" aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="Where" required pattern=".*\S.*" title="Please fill out this field">
         <button id="whereToggle" class="combo-toggle" type="button" aria-label="Show saved places" tabindex="-1"></button>
         <ul id="whereList" class="listbox" role="listbox" hidden></ul>
       </div>
-          <input id="note" placeholder="Note (optional)" aria-label="Note">
-          <button id="entrySubmit">Add</button>
-        </form>
+      <input id="note" placeholder="Note (optional)" aria-label="Note">
+      <button id="entrySubmit">Add</button>
+    </form>
     <p id="formError" role="alert"></p>
   </dialog>
   <dialog id="settingsDialog" aria-labelledby="settingsTitle">
     <div class="card-head">
       <h2 id="settingsTitle">Settings</h2>
-      <button id="settingsClose" type="button" aria-label="Close">✕</button>
+      <button id="settingsClose" class="close" type="button" aria-label="Close">✕</button>
     </div>
     <label for="dateFormat" class="setting">Date display</label>
     <select id="dateFormat"></select>
@@ -146,7 +145,7 @@
   <dialog id="newDialog" aria-labelledby="newTitle">
     <div class="card-head">
       <h2 id="newTitle">New database</h2>
-      <button id="newClose" type="button" aria-label="Close">✕</button>
+      <button id="newClose" class="close" type="button" aria-label="Close">✕</button>
     </div>
     <form id="createForm">
       <input id="dbName" placeholder="Database name" aria-label="Database name" autocomplete="off" maxlength="55" required>

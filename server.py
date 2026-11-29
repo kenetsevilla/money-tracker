@@ -1,4 +1,4 @@
-"""Local server for Savings Tracker: serves the page and writes the database files."""
+"""Local server for Money Tracker: serves the page and writes the database files."""
 import json, os, re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
@@ -64,7 +64,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     url = "http://localhost" if PORT == 80 else f"http://localhost:{PORT}"
-    print(f"Savings Tracker is running at {url}\nKeep this window open. Press Ctrl+C to stop.")
+    print(f"Money Tracker is running at {url}\nKeep this window open. Press Ctrl+C to stop.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
