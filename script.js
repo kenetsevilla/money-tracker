@@ -902,7 +902,7 @@ function openPayments(debt) {
     const item = document.createElement("li");
     const text = peso(Number(p.amount)) + " on " + showDate(p.date);
     const info = document.createElement("div");
-    info.textContent = text;
+    info.append(make("b", "", peso(Number(p.amount))), " on " + showDate(p.date));
     if (p.note) {
       const note = document.createElement("small");
       note.textContent = p.note;

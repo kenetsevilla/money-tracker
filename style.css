@@ -243,3 +243,4 @@ dialog label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted);
 #payList li div { min-width: 0; overflow-wrap: anywhere; }
 #payList small { display: block; margin-top: 2px; font-size: 0.8rem; color: var(--muted); }
 #payList button { flex: none; }
+#payList b { color: #c4a6ff; white-space: nowrap; } /* same as a fully paid amount */

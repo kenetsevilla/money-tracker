@@ -249,6 +249,20 @@
           "amount": 1500,
           "what": "food",
           "note": "asdf"
+        },
+        {
+          "date": "2026-11-30",
+          "type": "IN",
+          "amount": 2200,
+          "what": "Work",
+          "note": ""
+        },
+        {
+          "date": "2026-11-30",
+          "type": "OUT",
+          "amount": 1500,
+          "what": "Food",
+          "note": "what the hell is happening to the world"
         }
       ]
     },
