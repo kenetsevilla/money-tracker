@@ -172,3 +172,9 @@ input[type="date"]::-webkit-calendar-picker-indicator { margin-right: 7px; }
 /* Show the text cursor only in the box being typed in */
 html, dialog, input { caret-color: transparent; }
 input:focus { caret-color: #f1ecfb; }
+
+/* Icons sit as far from the right edge as the text sits from the left */
+select { background-position: right 11px center; }
+#whereToggle { right: 1px; width: 38px; }
+input[type="date"] { padding-right: 12px; }
+input[type="date"]::-webkit-calendar-picker-indicator { margin-right: 0; }
