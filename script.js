@@ -949,9 +949,6 @@ function periodBox(p) {
   const received = moveTotal(p.transactions, "IN");
   const spent = moveTotal(p.transactions, "OUT");
   const box = make("article", "card period");
-  // Only an indicator: an ended period can still be changed
-  const daysOver = Math.round((Date.parse(todayText()) - Date.parse(p.end)) / 86400000);
-  if (daysOver > 0) box.append(make("span", "ended", daysOver === 1 ? "Ended yesterday" : "Ended " + daysOver + " days ago"));
   box.append(make("h3", "", periodName(p)));
   if (p.note) box.append(make("small", "muted", p.note));
   box.append(make("strong", "period-left" + (received < spent ? " negative" : ""), peso((received - spent) / 100)),
@@ -984,6 +981,11 @@ function periodBox(p) {
   box.append(list);
 
   const actions = make("div", "period-actions");
+  // Only an indicator: an ended period can still be changed
+  const daysOver = Math.round((Date.parse(todayText()) - Date.parse(p.end)) / 86400000);
+  if (daysOver > 0) {
+    actions.append(make("span", "ended", "Period ended " + (daysOver === 1 ? "yesterday" : daysOver + " days ago")));
+  }
   if (!p.archived) actions.append(actionButton("Edit period", "small", () => openPeriod(p)));
   actions.append(...archiveButtons("allowance", p, "The period " + periodName(p)));
   box.append(actions);

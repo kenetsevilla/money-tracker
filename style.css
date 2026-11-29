@@ -213,11 +213,12 @@ tr.overdue td:first-child { color: var(--red); font-weight: 700; }
 .period { display: flex; flex-direction: column; gap: 6px; margin: 0; min-width: 0; height: var(--period-height); }
 .period > * { flex-shrink: 0; }
 .period h3 { margin: 0; font-size: 1.05rem; }
-.ended { align-self: flex-start; padding: 3px 10px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #c4a6ff; background: #000; border: 1px solid #8b5cf6; border-radius: 99px; }
+.ended { min-width: 0; margin-right: auto; padding: 4px 8px; font-size: 0.62rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #fbbf24; background: #000; border: 1px solid #fbbf24; border-radius: 99px; }
 .period-left { font-size: 1.8rem; }
 .period-left.negative { color: var(--red); }
 .period-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
-.period-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+.period-actions { display: flex; align-items: center; justify-content: flex-end; }
+.period-actions button { flex: none; }
 .period > .moves { flex: 1; min-height: 0; }
 .moves { list-style: none; margin: 6px 0; padding: 0 10px 0 0; overflow-y: auto; }
 .moves li { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
