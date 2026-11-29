@@ -293,6 +293,12 @@ $("goalForm").onsubmit = async (event) => {
   if (await save((d) => (d.goal = goal))) event.target.reset();
 };
 
+$("addBtn").onclick = () => {
+  $("formError").textContent = "";
+  $("entryDialog").showModal();
+};
+$("closeBtn").onclick = () => $("entryDialog").close();
+
 $("entryForm").onsubmit = async (event) => {
   event.preventDefault();
   const entry = {
@@ -305,6 +311,9 @@ $("entryForm").onsubmit = async (event) => {
   if (await save((d) => d.entries.push(entry))) {
     $("amount").value = "";
     $("note").value = "";
+    $("entryDialog").close();
+  } else {
+    $("formError").textContent = $("status").textContent; // the page behind is covered
   }
 };
 

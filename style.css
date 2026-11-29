@@ -115,3 +115,26 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 header h1 { margin: 0; }
 #switchBtn { padding: 6px 12px; font-size: 0.85rem; background: var(--mint); border-color: var(--line); }
 #status { margin: 0 0 14px; }
+
+/* No up/down arrows on number boxes */
+input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.card-head h2 { margin: 0; }
+#addBtn { padding: 8px 14px; font-size: 0.9rem; }
+
+dialog {
+  width: min(440px, calc(100% - 32px));
+  padding: 22px;
+  background: #171126;
+  color: #f1ecfb;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.7); }
+dialog form { grid-template-columns: 1fr; }
+#closeBtn { background: transparent; border-color: var(--line); padding: 4px 10px; }
+#formError { margin: 10px 0 0; color: var(--red); }
+#formError:empty { display: none; }
