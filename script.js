@@ -915,10 +915,8 @@ function renderDebts() {
       wrapNote(row.cells[5]);
       row.cells[4].className = left <= 0 ? "debt-paid" : d.type === "OWE" ? "debt-left" : "debt-coming";
       if (overdue) row.className = "overdue";
-      if (!d.archived) {
-        cell.append(actionButton(left > 0 ? "Pay" : "Payments", "small", () => openPayments(d)),
-          actionButton("Edit", "small", () => openDebt(d)));
-      }
+      cell.append(actionButton(left > 0 ? "Pay" : "Payments", "small", () => openPayments(d))); // archived too
+      if (!d.archived) cell.append(actionButton("Edit", "small", () => openDebt(d)));
       cell.append(...archiveButtons("debts", d, debtSummary(d)));
     });
 }
