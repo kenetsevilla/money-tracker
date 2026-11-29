@@ -848,12 +848,12 @@ function renderDebts() {
   $("debtRows").replaceChildren();
   // Unpaid first, then by nearest due date
   data.debts.filter((d) => Boolean(d.archived) === debtArchived)
-    .sort((a, b) => (leftCents(a) <= 0) - (leftCents(b) <= 0) || a.due.localeCompare(b.due))
+    .sort((a, b) => (leftCents(a) <= 0) - (leftCents(b) <= 0) || (!a.due) - (!b.due) || a.due.localeCompare(b.due))
     .forEach((d) => {
       const left = leftCents(d);
-      const overdue = left > 0 && d.due < todayText();
+      const overdue = left > 0 && d.due !== "" && d.due < todayText();
       const { row, cell } = addRow("debtRows", [
-        showDate(d.due) + (overdue ? " (overdue)" : ""), d.person, d.type === "OWE" ? "I owe" : "Owes me",
+        d.due ? showDate(d.due) + (overdue ? " (overdue)" : "") : "No due date", d.type === "OWE" ? "I owe" : "Owes me", d.person,
         peso(Number(d.amount)), left > 0 ? peso(left / 100) : "Paid", d.note || ""]);
       if (overdue) row.className = "overdue";
       if (!d.archived) {
@@ -885,7 +885,7 @@ $("debtForm").onsubmit = async (event) => {
     date: $("debtDate").value, due: $("debtDue").value, note: $("debtNote").value.trim(),
   };
   const fail = (message) => ($("debtError").textContent = message);
-  if (fields.due < fields.date) return fail("The due date is before the date borrowed.");
+  if (fields.due && fields.due < fields.date) return fail("The due date is before the date borrowed.");
   const previous = editingDebt ? JSON.parse(editingDebt) : null;
   if (previous && toCents(fields.amount) < paidCents(previous)) {
     return fail("The amount is less than what is already paid (" + peso(paidCents(previous) / 100) + ").");
@@ -905,11 +905,19 @@ function openPayments(debt) {
   $("payAmount").value = "";
   $("payAmount").max = (left / 100).toFixed(2); // cannot pay more than what is left
   $("payDate").value = todayText();
+  $("payNote").value = "";
   $("payError").textContent = "";
   $("payList").replaceChildren(...debt.payments.map((p, index) => {
     const item = document.createElement("li");
     const text = peso(Number(p.amount)) + " on " + showDate(p.date);
-    item.append(text, actionButton("Remove", "small delete", () => {
+    const info = document.createElement("div");
+    info.textContent = text;
+    if (p.note) {
+      const note = document.createElement("small");
+      note.textContent = p.note;
+      info.append(note);
+    }
+    item.append(info, actionButton("Remove", "small delete", () => {
       $("payDialog").close();
       ask("Remove payment?", "The payment of " + text + " will be removed.", "Remove", true,
         changeItem("debts", payingDebt, (list, i) => list[i].payments.splice(index, 1)));
@@ -921,7 +929,7 @@ function openPayments(debt) {
 
 $("payForm").onsubmit = async (event) => {
   event.preventDefault();
-  const payment = { date: $("payDate").value, amount: Number($("payAmount").value) };
+  const payment = { date: $("payDate").value, amount: Number($("payAmount").value), note: $("payNote").value.trim() };
   const change = changeItem("debts", payingDebt, (list, i) => list[i].payments.push(payment));
   if (await save(change)) $("payDialog").close();
   else $("payError").textContent = $("status").textContent;

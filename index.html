@@ -76,7 +76,7 @@
             <button id="addDebtBtn" class="add" type="button" aria-haspopup="dialog">+ Add debt</button>
           </div>
           <table>
-            <thead><tr><th>Due</th><th>Person</th><th>Type</th><th>Amount</th><th>Left</th><th>Note</th><th></th></tr></thead>
+            <thead><tr><th>Due</th><th>Type</th><th>Person</th><th>Amount</th><th>Left</th><th>Note</th><th></th></tr></thead>
             <tbody id="debtRows"></tbody>
           </table>
         </section>
@@ -162,7 +162,7 @@
       <input id="debtPerson" placeholder="Person" aria-label="Person" required pattern=".*\S.*">
       <input id="debtAmount" type="number" min="0.01" step="0.01" placeholder="Amount" aria-label="Amount" required>
       <label>Date borrowed<input id="debtDate" type="date" required></label>
-      <label>Due date<input id="debtDue" type="date" required></label>
+      <label>Due date (optional)<input id="debtDue" type="date"></label>
       <input id="debtNote" placeholder="Note (optional)" aria-label="Note">
       <button id="debtSubmit">Add</button>
     </form>
@@ -178,6 +178,7 @@
     <form id="payForm">
       <input id="payAmount" type="number" min="0.01" step="0.01" placeholder="Amount paid" aria-label="Amount paid" required>
       <input id="payDate" type="date" aria-label="Payment date" required>
+      <input id="payNote" placeholder="Note (optional)" aria-label="Payment note">
       <button>Add payment</button>
     </form>
     <ul id="payList"></ul>

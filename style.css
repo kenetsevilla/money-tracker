@@ -280,3 +280,8 @@ dialog label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted);
   .sidebar { justify-self: stretch; width: auto; }
   .layout main { grid-column: 1; }
 }
+
+#payList { padding-right: 14px; scrollbar-gutter: stable; } /* keeps the scrollbar off the buttons */
+#payList li div { min-width: 0; overflow-wrap: anywhere; }
+#payList small { display: block; margin-top: 2px; font-size: 0.8rem; color: var(--muted); }
+#payList button { flex: none; }
