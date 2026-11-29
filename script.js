@@ -17,6 +17,32 @@ const jsonTypes = [{ description: "JSON file", accept: { "application/json": [".
 const openTypes = [{ description: "Savings database", accept: { "application/json": [".json"], "text/plain": [".txt"] } }];
 const peso = (n) => "₱" + n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+// ---- Date display (only changes how dates look; the file keeps YYYY-MM-DD) ----
+const MONTHS = ["January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"];
+const DATE_FORMATS = {
+  iso: (y, m, d) => y + "-" + pad(m) + "-" + pad(d),
+  short: (y, m, d) => MONTHS[m - 1].slice(0, 3) + " " + d + ", " + y,
+  long: (y, m, d) => MONTHS[m - 1] + " " + d + ", " + y,
+  noYear: (y, m, d) => MONTHS[m - 1].slice(0, 3) + " " + d,
+  dayFirst: (y, m, d) => d + " " + MONTHS[m - 1].slice(0, 3) + " " + y,
+  us: (y, m, d) => pad(m) + "/" + pad(d) + "/" + y,
+  eu: (y, m, d) => pad(d) + "/" + pad(m) + "/" + y,
+};
+const pad = (n) => String(n).padStart(2, "0");
+let dateFormat = "iso";
+try {
+  const saved = localStorage.getItem("dateFormat");
+  if (Object.hasOwn(DATE_FORMATS, saved)) dateFormat = saved;
+} catch {}
+
+function showDate(text, format = dateFormat) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!match) return text;
+  const [y, m, d] = match.slice(1).map(Number);
+  return MONTHS[m - 1] ? DATE_FORMATS[format](y, m, d) : text;
+}
+
 // Throws on bad data, so it is never silently erased on the next save
 function parse(text) {
   const db = JSON.parse(text);
@@ -205,10 +231,10 @@ function render() {
       const row = $("rows").insertRow();
       row.className = e.type === "IN" ? "in" : "out";
       const kind = e.type === "IN" ? "Deposit" : "Withdraw";
-      [e.date, kind, peso(e.amount), e.where, e.note]
+      [showDate(e.date), kind, peso(e.amount), e.where, e.note]
         .forEach((value) => (row.insertCell().textContent = value));
 
-      const summary = kind + " of " + peso(e.amount) + " on " + e.date;
+      const summary = kind + " of " + peso(e.amount) + " on " + showDate(e.date);
       const key = JSON.stringify(e);
       const edit = (apply) => (d) => {
         const i = d.entries.findIndex((x) => JSON.stringify(x) === key);
@@ -384,6 +410,16 @@ $("archiveToggle").onclick = () => {
   showArchived = !showArchived;
   render();
 };
+// Each choice is previewed with today's date
+const today = new Date().toLocaleDateString("en-CA");
+$("dateFormat").replaceChildren(...Object.keys(DATE_FORMATS).map((key) => new Option(showDate(today, key), key)));
+$("dateFormat").value = dateFormat;
+$("dateFormat").onchange = () => {
+  dateFormat = $("dateFormat").value;
+  try { localStorage.setItem("dateFormat", dateFormat); } catch {}
+  render();
+};
+
 $("gearBtn").onclick = () => $("settingsDialog").showModal();
 $("settingsClose").onclick = () => $("settingsDialog").close();
 $("resetBtn").onclick = () => {

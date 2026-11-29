@@ -178,3 +178,8 @@ select { background-position: right 11px center; }
 #whereToggle { right: 1px; width: 38px; }
 input[type="date"] { padding-right: 12px; }
 input[type="date"]::-webkit-calendar-picker-indicator { margin-right: 0; }
+
+.setting { display: block; margin-bottom: 6px; }
+#dateFormat { width: 100%; }
+#settingsDialog hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
+#settingsClose { background: transparent; border-color: var(--line); padding: 4px 10px; }
