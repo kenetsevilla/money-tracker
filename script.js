@@ -957,7 +957,7 @@ $("debtForm").onsubmit = async (event) => {
 function openPayments(debt) {
   payingDebt = JSON.stringify(debt);
   const left = leftCents(debt);
-  $("payInfo").textContent = debtSummary(debt) + ". Left: " + peso(Math.max(0, left) / 100);
+  $("payInfo").textContent = debtSummary(debt) + ". Remaining: " + peso(Math.max(0, left) / 100);
   $("payForm").hidden = left <= 0;
   $("payAmount").value = "";
   $("payAmount").max = (left / 100).toFixed(2); // cannot pay more than what is left
