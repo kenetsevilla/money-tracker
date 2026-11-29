@@ -889,7 +889,7 @@ function renderDebts() {
         d.due ? showDate(d.due) + (overdue ? " (overdue)" : "") : "No due date",
         d.type === "OWE" ? "I owe" : "Owes me", d.person,
         peso(Number(d.amount)), left > 0 ? peso(left / 100) : "Paid", d.note || ""]);
-      row.cells[3].className = "debt-amount";
+      row.cells[3].className = left > 0 ? "debt-amount unpaid" : "debt-amount";
       row.cells[5].className = "note-cell";
       row.cells[4].className = left > 0 ? "debt-left" : "debt-paid";
       if (overdue) row.className = "overdue";

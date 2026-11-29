@@ -310,3 +310,10 @@ td.debt-paid { color: #6ee7b7; font-weight: 700; }
 td.note-cell { color: var(--muted); }
 .money-in { color: #6ee7b7; }
 .money-out { color: var(--red); }
+
+/* Money in (savings) and unpaid debt amounts in green */
+tr.in td:nth-child(3), td.debt-amount.unpaid { color: #6ee7b7; }
+
+/* Summary cards: black "embed" style with a purple accent on the left */
+.stat, #view-savings > .card:first-child { background: #000; border: 1px solid #1f1830; border-left: 4px solid #8b5cf6; border-radius: 8px; }
+#view-savings #progress { border-color: var(--line); }
