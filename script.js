@@ -849,7 +849,7 @@ function renderDebts() {
       wrapText(row.cells[5], "note-cell");
       row.cells[4].className = left <= 0 ? "debt-paid" : d.type === "OWE" ? "debt-left" : "debt-coming";
       if (overdue) row.className = "overdue";
-      cell.append(actionButton(left > 0 ? "Pay" : "Payments", "small", () => openPayments(d))); // archived too
+      cell.append(actionButton(left > 0 && !d.archived ? "Pay" : "Payments", "small", () => openPayments(d)));
       if (!d.archived) cell.append(actionButton("Edit", "small", () => openDebt(d)));
       cell.append(...archiveButtons("debts", d, debtSummary(d)));
     });
@@ -892,7 +892,7 @@ function openPayments(debt) {
   payingDebt = JSON.stringify(debt);
   const left = leftCents(debt);
   $("payInfo").textContent = debtSummary(debt) + ". Remaining: " + peso(Math.max(0, left) / 100);
-  $("payForm").hidden = left <= 0;
+  $("payForm").hidden = left <= 0 || Boolean(debt.archived); // archived: history only
   $("payAmount").value = "";
   $("payAmount").max = (left / 100).toFixed(2); // cannot pay more than what is left
   $("payDate").value = todayText();
@@ -908,7 +908,8 @@ function openPayments(debt) {
       note.textContent = p.note;
       info.append(note);
     }
-    item.append(info, actionButton("Remove", "small delete", () => {
+    item.append(info);
+    if (!debt.archived) item.append(actionButton("Remove", "small delete", () => {
       const position = data.debts.findIndex((x) => JSON.stringify(x) === payingDebt);
       ask("Remove payment?", "The payment of " + text + " will be removed.", "Remove", true,
         changeItem("debts", payingDebt, (list, i) => list[i].payments.splice(index, 1)),
@@ -916,6 +917,7 @@ function openPayments(debt) {
     }));
     return item;
   }).reverse()); // newest payment on top
+  if (!debt.payments.length) $("payList").append(make("li", "muted", "No payments yet."));
   if (!$("payDialog").open) $("payDialog").showModal();
 }
 
