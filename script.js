@@ -563,4 +563,93 @@ $("entryForm").onsubmit = async (event) => {
 
 // Default the date field to today (local time)
 $("date").value = new Date().toLocaleDateString("en-CA");
+// ---- Replace each <select> with a dropdown that looks like "Where" ----
+// The hidden <select> still holds the options and the value.
+function styleSelect(select, label) {
+  const wrap = document.createElement("div");
+  wrap.className = "combo";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "pick";
+  button.setAttribute("aria-haspopup", "listbox");
+  const list = document.createElement("ul");
+  list.className = "listbox";
+  list.setAttribute("role", "listbox");
+  list.hidden = true;
+  select.before(wrap);
+  wrap.append(select, button, list);
+  select.hidden = true;
+  let active = 0;
+
+  const refresh = () => {
+    const chosen = select.options[select.selectedIndex];
+    button.textContent = chosen ? chosen.text : "";
+    button.setAttribute("aria-label", label + ": " + button.textContent);
+  };
+  const close = () => {
+    list.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+  };
+  const highlight = (index) => {
+    active = (index + select.options.length) % select.options.length;
+    [...list.children].forEach((item, i) => item.setAttribute("aria-selected", String(i === active)));
+    list.children[active].scrollIntoView({ block: "nearest" });
+  };
+  const choose = (index) => {
+    select.selectedIndex = index;
+    refresh();
+    close();
+    select.dispatchEvent(new Event("change"));
+  };
+  const open = () => {
+    if (!select.options.length) return;
+    list.replaceChildren(...[...select.options].map((option, i) => {
+      const item = document.createElement("li");
+      item.setAttribute("role", "option");
+      item.textContent = option.text;
+      item.onmousedown = (event) => event.preventDefault();
+      item.onclick = () => choose(i);
+      return item;
+    }));
+    list.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    highlight(select.selectedIndex);
+  };
+
+  button.onclick = () => {
+    button.focus();
+    if (list.hidden) open();
+    else close();
+  };
+  button.onblur = close;
+  button.onkeydown = (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (list.hidden) open();
+      else highlight(active + (event.key === "ArrowDown" ? 1 : -1));
+    } else if ((event.key === "Enter" || event.key === " ") && !list.hidden) {
+      event.preventDefault();
+      choose(active);
+    } else if (event.key === "Escape" && !list.hidden) {
+      event.preventDefault(); // close the list, not the whole pop-up
+      close();
+    } else if (event.key === "Tab") {
+      close();
+    }
+  };
+
+  // Keep the button text right when the code changes the options or value
+  const native = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+  Object.defineProperty(select, "value", {
+    get: () => native.get.call(select),
+    set: (value) => { native.set.call(select, value); refresh(); },
+  });
+  new MutationObserver(refresh).observe(select, { childList: true });
+  refresh();
+}
+
+styleSelect($("type"), "Type");
+styleSelect($("dateFormat"), "Date display");
+styleSelect($("dbList"), "Database");
+
 autoLoad();

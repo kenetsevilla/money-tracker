@@ -21,6 +21,13 @@
       "amount": 24.5,
       "where": "Test",
       "note": "test 1"
+    },
+    {
+      "date": "2026-11-29",
+      "type": "IN",
+      "amount": 0.5,
+      "where": "Test",
+      "note": "test 2"
     }
   ]
 }
