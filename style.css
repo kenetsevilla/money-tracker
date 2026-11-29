@@ -138,3 +138,16 @@ dialog form { grid-template-columns: 1fr; }
 #closeBtn { background: transparent; border-color: var(--line); padding: 4px 10px; }
 #formError { margin: 10px 0 0; color: var(--red); }
 #formError:empty { display: none; }
+
+.card-head h2 { margin-right: auto; }
+#archiveToggle, #cancelBtn { background: transparent; border-color: var(--line); }
+#archiveToggle { padding: 8px 14px; font-size: 0.9rem; }
+.row-actions { white-space: nowrap; text-align: right; }
+button.small { background: transparent; border-color: var(--line); padding: 5px 10px; font-size: 0.85rem; margin-left: 6px; }
+button.small.delete { border-color: #6b2b45; color: var(--red); }
+button.danger { background: #be123c; border-color: #be123c; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; }
+#confirmDialog h2 { font-size: 1.15rem; }
+.error { color: var(--red); }
+.error:empty { display: none; }
+#serverControls form + form { margin-top: 10px; }

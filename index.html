@@ -19,6 +19,16 @@
       <button id="openBtn" type="button">Open savings_db.json</button>
       <button id="newBtn" type="button">Create new database</button>
       <button id="convertBtn" type="button" hidden>Convert to savings_db.json</button>
+      <div id="serverControls" hidden>
+        <form id="switchForm">
+          <select id="dbList" aria-label="Database"></select>
+          <button>Open</button>
+        </form>
+        <form id="createForm">
+          <input id="dbName" placeholder="New database name" pattern="[A-Za-z0-9_ \-]{1,50}" title="Letters, numbers, spaces, _ and -" required>
+          <button>Create</button>
+        </form>
+      </div>
       <input id="fileInput" type="file" accept=".json,.txt" hidden>
     </section>
 
@@ -35,7 +45,8 @@
 
       <section class="card table-wrap">
         <div class="card-head">
-          <h2>History</h2>
+          <h2 id="historyTitle">History</h2>
+          <button id="archiveToggle" type="button">Archived (0)</button>
           <button id="addBtn" type="button" aria-haspopup="dialog">+ Add entry</button>
         </div>
         <table>
@@ -64,6 +75,15 @@
           <button>Add</button>
         </form>
     <p id="formError" role="alert"></p>
+  </dialog>
+  <dialog id="confirmDialog" aria-labelledby="confirmTitle">
+    <h2 id="confirmTitle"></h2>
+    <p id="confirmText"></p>
+    <p id="confirmError" role="alert" class="error"></p>
+    <div class="actions">
+      <button id="cancelBtn" type="button">Cancel</button>
+      <button id="okBtn" type="button"></button>
+    </div>
   </dialog>
   <script src="script.js"></script>
 </body>
