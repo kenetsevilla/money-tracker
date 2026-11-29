@@ -3,13 +3,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Savings Tracker</title>
+  <title>Money Tracker</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="layout">
+  <nav class="sidebar" aria-label="Trackers">
+    <p class="brand">Money Tracker</p>
+    <button type="button" data-view="savings">Savings</button>
+    <button type="button" data-view="debt">Debt</button>
+    <button type="button" data-view="allowance">Allowance</button>
+  </nav>
   <main>
     <header>
-      <h1>Savings Tracker</h1>
+      <h1 id="viewTitle">Savings</h1>
       <div class="header-actions">
         <div id="dbCurrent">
           <span class="db-label">Current database:</span>
@@ -31,6 +38,7 @@
     <input id="fileInput" type="file" accept=".json,.txt" hidden>
 
     <div id="app" hidden>
+      <div id="view-savings">
       <section class="card">
         <h2>Balance: <span id="balance"></span></h2>
         <progress id="progress" max="100" value="0"></progress>
@@ -54,8 +62,47 @@
           <tbody id="rows"></tbody>
         </table>
       </section>
+      </div>
+
+      <div id="view-debt" hidden>
+        <div class="stats">
+          <div class="card stat"><span>You owe</span><strong id="totalOwe"></strong></div>
+          <div class="card stat"><span>Owed to you</span><strong id="totalOwed"></strong></div>
+        </div>
+        <section class="card table-wrap">
+          <div class="card-head">
+            <h2 id="debtTitle">Debts</h2>
+            <button id="debtToggle" class="toggle" type="button">Archived (0)</button>
+            <button id="addDebtBtn" class="add" type="button" aria-haspopup="dialog">+ Add debt</button>
+          </div>
+          <table>
+            <thead><tr><th>Due</th><th>Person</th><th>Type</th><th>Amount</th><th>Left</th><th>Note</th><th></th></tr></thead>
+            <tbody id="debtRows"></tbody>
+          </table>
+        </section>
+      </div>
+
+      <div id="view-allowance" hidden>
+        <div class="stats">
+          <div class="card stat"><span>Remaining</span><strong id="allowLeft"></strong></div>
+          <div class="card stat"><span>Received</span><strong id="allowIn"></strong></div>
+          <div class="card stat"><span>Spent</span><strong id="allowOut"></strong></div>
+        </div>
+        <section class="card table-wrap">
+          <div class="card-head">
+            <h2 id="allowTitle">Allowance</h2>
+            <button id="allowToggle" class="toggle" type="button">Archived (0)</button>
+            <button id="addAllowBtn" class="add" type="button" aria-haspopup="dialog">+ Add entry</button>
+          </div>
+          <table>
+            <thead><tr><th>Date</th><th>Type</th><th>Amount</th><th>For</th><th>Note</th><th></th></tr></thead>
+            <tbody id="allowRows"></tbody>
+          </table>
+        </section>
+      </div>
     </div>
   </main>
+  </div>
   <dialog id="entryDialog" aria-labelledby="entryTitle">
     <div class="card-head">
       <h2 id="entryTitle">Add entry</h2>
@@ -86,7 +133,7 @@
     <label for="dateFormat" class="setting">Date display</label>
     <select id="dateFormat"></select>
     <hr>
-    <p>Reset clears the goal and all entries, including archived ones, in the open database.</p>
+    <p>Reset clears savings, debts and allowance, including archived items, in the open database.</p>
     <button id="resetBtn" type="button" class="danger">Reset database</button>
   </dialog>
 
@@ -100,6 +147,60 @@
       <button>Create</button>
     </form>
     <p id="newError" class="error" role="alert"></p>
+  </dialog>
+
+  <dialog id="debtDialog" aria-labelledby="debtFormTitle">
+    <div class="card-head">
+      <h2 id="debtFormTitle">Add debt</h2>
+      <button id="debtClose" class="close" type="button" aria-label="Close">✕</button>
+    </div>
+    <form id="debtForm">
+      <select id="debtType">
+        <option value="OWE">I owe</option>
+        <option value="OWED">Owes me</option>
+      </select>
+      <input id="debtPerson" placeholder="Person" aria-label="Person" required pattern=".*\S.*">
+      <input id="debtAmount" type="number" min="0.01" step="0.01" placeholder="Amount" aria-label="Amount" required>
+      <label>Date borrowed<input id="debtDate" type="date" required></label>
+      <label>Due date<input id="debtDue" type="date" required></label>
+      <input id="debtNote" placeholder="Note (optional)" aria-label="Note">
+      <button id="debtSubmit">Add</button>
+    </form>
+    <p id="debtError" class="error" role="alert"></p>
+  </dialog>
+
+  <dialog id="payDialog" aria-labelledby="payTitle">
+    <div class="card-head">
+      <h2 id="payTitle">Payments</h2>
+      <button id="payClose" class="close" type="button" aria-label="Close">✕</button>
+    </div>
+    <p id="payInfo"></p>
+    <form id="payForm">
+      <input id="payAmount" type="number" min="0.01" step="0.01" placeholder="Amount paid" aria-label="Amount paid" required>
+      <input id="payDate" type="date" aria-label="Payment date" required>
+      <button>Add payment</button>
+    </form>
+    <ul id="payList"></ul>
+    <p id="payError" class="error" role="alert"></p>
+  </dialog>
+
+  <dialog id="allowDialog" aria-labelledby="allowFormTitle">
+    <div class="card-head">
+      <h2 id="allowFormTitle">Add entry</h2>
+      <button id="allowClose" class="close" type="button" aria-label="Close">✕</button>
+    </div>
+    <form id="allowForm">
+      <input id="allowDate" type="date" aria-label="Date" required>
+      <select id="allowType">
+        <option value="IN">Received</option>
+        <option value="OUT">Spent</option>
+      </select>
+      <input id="allowAmount" type="number" min="0.01" step="0.01" placeholder="Amount" aria-label="Amount" required>
+      <input id="allowFor" placeholder="For (e.g. Food, Weekly allowance)" aria-label="For" required pattern=".*\S.*">
+      <input id="allowNote" placeholder="Note (optional)" aria-label="Note">
+      <button id="allowSubmit">Add</button>
+    </form>
+    <p id="allowError" class="error" role="alert"></p>
   </dialog>
 
   <dialog id="confirmDialog" aria-labelledby="confirmTitle">

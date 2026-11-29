@@ -59,7 +59,18 @@ function parse(text) {
     if (e.archived === true) entry.archived = true;
     return entry;
   });
-  return { goal: Number(db.goal), entries };
+  // Older databases have no debts or allowance yet
+  const money = (n) => Number(n) > 0;
+  const check = (list, name, valid) => (list || []).map((x, i) => {
+    if (!x || !valid(x)) throw new Error("Entry " + (i + 1) + " in " + name + " has a missing or wrong value.");
+    return x;
+  });
+  const debts = check(db.debts, "debts", (d) => (d.type === "OWE" || d.type === "OWED") && money(d.amount) &&
+    typeof d.person === "string" && typeof d.due === "string" && typeof d.date === "string" &&
+    Array.isArray(d.payments) && d.payments.every((p) => p && money(p.amount) && typeof p.date === "string"));
+  const allowance = check(db.allowance, "allowance", (a) => (a.type === "IN" || a.type === "OUT") &&
+    money(a.amount) && typeof a.date === "string" && typeof a.what === "string");
+  return { goal: Number(db.goal), entries, debts, allowance };
 }
 
 // Reads the old savings_db.txt, only used to convert it
@@ -121,7 +132,7 @@ function showCurrent(name) {
 // Show the main view
 function showLoaded() {
   loaded = true;
-  showArchived = false;
+  showArchived = debtArchived = allowArchived = false;
   render();
   $("gearBtn").hidden = false;
   $("convertBtn").hidden = true;
@@ -224,6 +235,8 @@ function render() {
   const balance = cents / 100;
 
   $("app").hidden = false;
+  renderDebts();
+  renderAllowance();
   $("balance").textContent = peso(balance);
   $("progress").value = data.goal ? Math.max(0, Math.min(100, (balance / data.goal) * 100)) : 0;
   $("goalText").textContent = !data.goal ? "No goal set yet."
@@ -420,7 +433,7 @@ async function createDatabase(db, name) {
   await stream.write(serialize(db));
   await stream.close();
   fileHandle = handle;
-  data = db;
+  data = parse(serialize(db));
   fromFolder = false;
   showLoaded();
   remember(fileHandle);
@@ -521,10 +534,12 @@ $("settingsClose").onclick = () => $("settingsDialog").close();
 $("resetBtn").onclick = () => {
   $("settingsDialog").close();
   const name = serverName || (fileHandle && fileHandle.name) || "savings_db.json";
-  ask("Reset database?", "The goal and every entry in " + name + " will be erased. This cannot be undone.",
+  ask("Reset database?", "All savings, debts and allowance in " + name + " will be erased. This cannot be undone.",
     "Reset", true, (d) => {
       d.goal = 0;
       d.entries = [];
+      d.debts = [];
+      d.allowance = [];
     });
 };
 $("cancelBtn").onclick = () => $("confirmDialog").close();
@@ -753,5 +768,231 @@ function styleSelect(select, label) {
 
 styleSelect($("type"), "Type");
 styleSelect($("dateFormat"), "Date display");
+
+// ---- Sidebar ----
+const VIEWS = { savings: "Savings", debt: "Debt", allowance: "Allowance" };
+
+function showView(name) {
+  if (!Object.hasOwn(VIEWS, name)) name = "savings";
+  for (const key of Object.keys(VIEWS)) $("view-" + key).hidden = key !== name;
+  $("viewTitle").textContent = VIEWS[name];
+  document.querySelectorAll(".sidebar button").forEach((b) =>
+    b.toggleAttribute("aria-current", b.dataset.view === name));
+  history.replaceState(null, "", "#" + name); // stays on this page after a reload
+}
+document.querySelectorAll(".sidebar button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
+
+// ---- Shared helpers for debt and allowance ----
+let debtArchived = false;
+let allowArchived = false;
+const toCents = (n) => Math.round(n * 100);
+const todayText = () => new Date().toLocaleDateString("en-CA");
+
+// Change or remove one item, found by its exact content
+function changeItem(listName, key, apply) {
+  return (d) => {
+    const i = d[listName].findIndex((x) => JSON.stringify(x) === key);
+    if (i === -1) throw new Error("That entry changed. Reload the page.");
+    apply(d[listName], i);
+  };
+}
+
+function addRow(body, values) {
+  const row = $(body).insertRow();
+  values.forEach((value) => (row.insertCell().textContent = value));
+  const cell = row.insertCell();
+  cell.className = "row-actions";
+  return { row, cell };
+}
+
+// Archive for active items; Unarchive and Delete for archived ones
+function archiveButtons(listName, item, summary) {
+  const key = JSON.stringify(item);
+  const change = (apply) => changeItem(listName, key, apply);
+  if (!item.archived) {
+    return [actionButton("Archive", "small", () => ask("Archive entry?",
+      summary + " will be hidden and left out of the totals.", "Archive", false,
+      change((list, i) => (list[i].archived = true))))];
+  }
+  return [
+    actionButton("Unarchive", "small", () => ask("Unarchive entry?",
+      summary + " will return to the list and totals.", "Unarchive", false,
+      change((list, i) => delete list[i].archived))),
+    actionButton("Delete", "small delete", () => ask("Delete permanently?",
+      summary + " will be deleted. This cannot be undone.", "Delete", true,
+      change((list, i) => list.splice(i, 1)))),
+  ];
+}
+
+function listHeader(list, archived, titleId, title, toggleId, addId) {
+  $(titleId).textContent = archived ? "Archived" : title;
+  $(toggleId).textContent = archived ? "Back" : "Archived (" + list.filter((x) => x.archived).length + ")";
+  $(addId).hidden = archived;
+}
+
+// ---- Debt ----
+const paidCents = (debt) => debt.payments.reduce((sum, p) => sum + toCents(p.amount), 0);
+const leftCents = (debt) => toCents(debt.amount) - paidCents(debt);
+const debtSummary = (d) => (d.type === "OWE" ? "Your debt to " + d.person : d.person + "'s debt to you") +
+  " (" + peso(Number(d.amount)) + ")";
+let editingDebt = null;
+let payingDebt = null;
+
+function renderDebts() {
+  const total = (type) => data.debts.filter((d) => !d.archived && d.type === type)
+    .reduce((sum, d) => sum + Math.max(0, leftCents(d)), 0) / 100;
+  $("totalOwe").textContent = peso(total("OWE"));
+  $("totalOwed").textContent = peso(total("OWED"));
+  listHeader(data.debts, debtArchived, "debtTitle", "Debts", "debtToggle", "addDebtBtn");
+
+  $("debtRows").replaceChildren();
+  // Unpaid first, then by nearest due date
+  data.debts.filter((d) => Boolean(d.archived) === debtArchived)
+    .sort((a, b) => (leftCents(a) <= 0) - (leftCents(b) <= 0) || a.due.localeCompare(b.due))
+    .forEach((d) => {
+      const left = leftCents(d);
+      const overdue = left > 0 && d.due < todayText();
+      const { row, cell } = addRow("debtRows", [
+        showDate(d.due) + (overdue ? " (overdue)" : ""), d.person, d.type === "OWE" ? "I owe" : "Owes me",
+        peso(Number(d.amount)), left > 0 ? peso(left / 100) : "Paid", d.note || ""]);
+      if (overdue) row.className = "overdue";
+      if (!d.archived) {
+        cell.append(actionButton("Pay", "small", () => openPayments(d)),
+          actionButton("Edit", "small", () => openDebt(d)));
+      }
+      cell.append(...archiveButtons("debts", d, debtSummary(d)));
+    });
+}
+
+function openDebt(debt) {
+  editingDebt = debt ? JSON.stringify(debt) : null;
+  $("debtFormTitle").textContent = debt ? "Edit debt" : "Add debt";
+  $("debtSubmit").textContent = debt ? "Save changes" : "Add";
+  $("debtType").value = debt ? debt.type : "OWE";
+  $("debtPerson").value = debt ? debt.person : "";
+  $("debtAmount").value = debt ? debt.amount : "";
+  $("debtDate").value = debt ? debt.date : todayText();
+  $("debtDue").value = debt ? debt.due : "";
+  $("debtNote").value = debt ? debt.note || "" : "";
+  $("debtError").textContent = "";
+  $("debtDialog").showModal();
+}
+
+$("debtForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const fields = {
+    type: $("debtType").value, person: $("debtPerson").value.trim(), amount: Number($("debtAmount").value),
+    date: $("debtDate").value, due: $("debtDue").value, note: $("debtNote").value.trim(),
+  };
+  const fail = (message) => ($("debtError").textContent = message);
+  if (fields.due < fields.date) return fail("The due date is before the date borrowed.");
+  const previous = editingDebt ? JSON.parse(editingDebt) : null;
+  if (previous && toCents(fields.amount) < paidCents(previous)) {
+    return fail("The amount is less than what is already paid (" + peso(paidCents(previous) / 100) + ").");
+  }
+  const change = previous
+    ? changeItem("debts", editingDebt, (list, i) => (list[i] = { ...list[i], ...fields }))
+    : (d) => d.debts.push({ ...fields, payments: [] });
+  if (await save(change)) $("debtDialog").close();
+  else fail($("status").textContent);
+};
+
+function openPayments(debt) {
+  payingDebt = JSON.stringify(debt);
+  const left = leftCents(debt);
+  $("payInfo").textContent = debtSummary(debt) + ". Left: " + peso(Math.max(0, left) / 100);
+  $("payForm").hidden = left <= 0;
+  $("payAmount").value = "";
+  $("payAmount").max = (left / 100).toFixed(2); // cannot pay more than what is left
+  $("payDate").value = todayText();
+  $("payError").textContent = "";
+  $("payList").replaceChildren(...debt.payments.map((p, index) => {
+    const item = document.createElement("li");
+    const text = peso(Number(p.amount)) + " on " + showDate(p.date);
+    item.append(text, actionButton("Remove", "small delete", () => {
+      $("payDialog").close();
+      ask("Remove payment?", "The payment of " + text + " will be removed.", "Remove", true,
+        changeItem("debts", payingDebt, (list, i) => list[i].payments.splice(index, 1)));
+    }));
+    return item;
+  }));
+  if (!$("payDialog").open) $("payDialog").showModal();
+}
+
+$("payForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const payment = { date: $("payDate").value, amount: Number($("payAmount").value) };
+  const change = changeItem("debts", payingDebt, (list, i) => list[i].payments.push(payment));
+  if (await save(change)) $("payDialog").close();
+  else $("payError").textContent = $("status").textContent;
+};
+
+// ---- Allowance ----
+let editingAllow = null;
+
+function renderAllowance() {
+  const total = (type) => data.allowance.filter((a) => !a.archived && a.type === type)
+    .reduce((sum, a) => sum + toCents(a.amount), 0);
+  $("allowIn").textContent = peso(total("IN") / 100);
+  $("allowOut").textContent = peso(total("OUT") / 100);
+  $("allowLeft").textContent = peso((total("IN") - total("OUT")) / 100);
+  listHeader(data.allowance, allowArchived, "allowTitle", "Allowance", "allowToggle", "addAllowBtn");
+
+  $("allowRows").replaceChildren();
+  data.allowance.filter((a) => Boolean(a.archived) === allowArchived)
+    .reverse() // same date: the one added last goes on top
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .forEach((a) => {
+      const kind = a.type === "IN" ? "Received" : "Spent";
+      const { row, cell } = addRow("allowRows",
+        [showDate(a.date), kind, peso(Number(a.amount)), a.what, a.note || ""]);
+      row.className = a.type === "IN" ? "in" : "out";
+      if (!a.archived) cell.append(actionButton("Edit", "small", () => openAllow(a)));
+      cell.append(...archiveButtons("allowance", a, kind + " " + peso(Number(a.amount)) + " on " + showDate(a.date)));
+    });
+}
+
+function openAllow(entry) {
+  editingAllow = entry ? JSON.stringify(entry) : null;
+  $("allowFormTitle").textContent = entry ? "Edit entry" : "Add entry";
+  $("allowSubmit").textContent = entry ? "Save changes" : "Add";
+  $("allowDate").value = entry ? entry.date : todayText();
+  $("allowType").value = entry ? entry.type : "OUT";
+  $("allowAmount").value = entry ? entry.amount : "";
+  $("allowFor").value = entry ? entry.what : "";
+  $("allowNote").value = entry ? entry.note || "" : "";
+  $("allowError").textContent = "";
+  $("allowDialog").showModal();
+}
+
+$("allowForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const fields = {
+    date: $("allowDate").value, type: $("allowType").value, amount: Number($("allowAmount").value),
+    what: $("allowFor").value.trim(), note: $("allowNote").value.trim(),
+  };
+  const change = editingAllow
+    ? changeItem("allowance", editingAllow, (list, i) => (list[i] = fields))
+    : (d) => d.allowance.push(fields);
+  if (await save(change)) $("allowDialog").close();
+  else $("allowError").textContent = $("status").textContent;
+};
+
+$("addDebtBtn").onclick = () => openDebt(null);
+$("addAllowBtn").onclick = () => openAllow(null);
+$("debtClose").onclick = () => $("debtDialog").close();
+$("payClose").onclick = () => $("payDialog").close();
+$("allowClose").onclick = () => $("allowDialog").close();
+$("debtToggle").onclick = () => {
+  debtArchived = !debtArchived;
+  render();
+};
+$("allowToggle").onclick = () => {
+  allowArchived = !allowArchived;
+  render();
+};
+styleSelect($("debtType"), "Debt type");
+styleSelect($("allowType"), "Type");
+showView(location.hash.slice(1));
 
 autoLoad();

@@ -39,11 +39,11 @@ h2 { margin: 0 0 14px; font-size: 1.05rem; }
 #status { margin: 12px 0 0; color: var(--muted); font-size: 0.9rem; }
 
 /* Balance card */
-#app > .card:first-child {
+#view-savings > .card:first-child {
   background: linear-gradient(135deg, #8b5cf6, #4c1d95);
   color: #fff;
 }
-#app > .card:first-child h2 { font-weight: 500; opacity: 0.95; }
+#view-savings > .card:first-child h2 { font-weight: 500; opacity: 0.95; }
 #balance { display: block; font-size: 2.6rem; font-weight: 700; overflow-wrap: anywhere; }
 
 progress {
@@ -236,3 +236,34 @@ html { scrollbar-gutter: stable; background: #0b0812; }
 #dbChoices li:hover { background: none; }
 header { margin-bottom: 18px; }
 #status:not(:empty) { margin-top: -8px; }
+
+/* Sidebar layout */
+.layout { display: flex; align-items: flex-start; gap: 24px; max-width: 1180px; margin: 0 auto; }
+.layout main { flex: 1; min-width: 0; max-width: 940px; }
+.sidebar { position: sticky; top: 16px; flex: 0 0 190px; display: flex; flex-direction: column; gap: 6px; padding: 14px; background: #171126; border: 1px solid var(--line); border-radius: 18px; }
+.brand { margin: 4px 8px 10px; font-weight: 700; font-size: 1.1rem; }
+.sidebar button { text-align: left; background: transparent; border-color: transparent; }
+.sidebar button:hover { background: var(--mint); filter: none; }
+.sidebar button[aria-current] { background: var(--green); }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 18px; margin-bottom: 18px; }
+.stat { margin: 0; background: linear-gradient(135deg, #8b5cf6, #4c1d95); }
+.stat span { display: block; opacity: 0.9; }
+.stat strong { font-size: 1.8rem; overflow-wrap: anywhere; }
+
+.toggle, .close { background: transparent; border-color: var(--line); }
+.toggle, .add { padding: 8px 14px; font-size: 0.9rem; }
+.close { padding: 4px 10px; }
+#view-debt .row-actions button { margin-left: 4px; }
+tr.overdue td:first-child { color: var(--red); font-weight: 700; }
+dialog label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+#payList { list-style: none; margin: 14px 0 0; padding: 0; max-height: 160px; overflow-y: auto; }
+#payList li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+
+@media (max-width: 760px) {
+  .layout { flex-direction: column; align-items: stretch; gap: 14px; }
+  .sidebar { position: static; flex: none; flex-direction: row; flex-wrap: wrap; }
+  .brand { width: 100%; margin-bottom: 4px; }
+}
+.layout main { width: 100%; margin: 0; }
+@media (max-width: 760px) { .header-actions { margin-left: 0; } }
