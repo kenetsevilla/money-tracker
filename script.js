@@ -279,7 +279,7 @@ function render() {
       const row = $("rows").insertRow();
       row.className = e.type === "IN" ? "in" : "out";
       const kind = e.type === "IN" ? "Deposit" : "Withdraw";
-      [showDate(e.date), kind, peso(e.amount), e.where, e.note]
+      [showDate(e.date), kind, (e.type === "IN" ? "+" : "−") + peso(e.amount), e.where, e.note]
         .forEach((value) => (row.insertCell().textContent = value));
 
       row.cells[4].className = "note-cell";
@@ -888,10 +888,10 @@ function renderDebts() {
       const { row, cell } = addRow(left <= 0 && !debtArchived ? "paidRows" : "debtRows", [
         d.due ? showDate(d.due) + (overdue ? " (overdue)" : "") : "No due date",
         d.type === "OWE" ? "I owe" : "Owes me", d.person,
-        peso(Number(d.amount)), left > 0 ? peso(left / 100) : "Paid", d.note || ""]);
+        peso(Number(d.amount)), left > 0 ? (d.type === "OWE" ? "−" : "+") + peso(left / 100) : "Paid", d.note || ""]);
       row.cells[3].className = left > 0 ? "debt-amount unpaid" : "debt-amount";
       row.cells[5].className = "note-cell";
-      row.cells[4].className = left > 0 ? "debt-left" : "debt-paid";
+      row.cells[4].className = left <= 0 ? "debt-paid" : d.type === "OWE" ? "debt-left" : "debt-coming";
       if (overdue) row.className = "overdue";
       if (!d.archived) {
         cell.append(actionButton(left > 0 ? "Pay" : "Payments", "small", () => openPayments(d)),

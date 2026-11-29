@@ -311,8 +311,10 @@ td.note-cell { color: var(--muted); }
 .money-in { color: #6ee7b7; }
 .money-out { color: var(--red); }
 
-/* Money in (savings) and unpaid debt amounts in green */
-tr.in td:nth-child(3), td.debt-amount.unpaid { color: #6ee7b7; }
+/* Green: money in or owed to you. Unpaid debt totals stay white. */
+tr.in td:nth-child(3), td.debt-coming { color: #6ee7b7; }
+td.debt-coming { font-weight: 700; }
+td.debt-amount.unpaid { color: #f1ecfb; }
 
 /* Summary cards: black "embed" style with a purple accent on the left */
 .stat, #view-savings > .card:first-child { background: #000; border: 1px solid #1f1830; border-left: 4px solid #8b5cf6; border-radius: 8px; }
