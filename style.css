@@ -213,6 +213,7 @@ tr.overdue td:first-child { color: var(--red); font-weight: 700; }
 .period { display: flex; flex-direction: column; gap: 6px; margin: 0; min-width: 0; height: var(--period-height); }
 .period > * { flex-shrink: 0; }
 .period h3 { margin: 0; font-size: 1.05rem; }
+.ended { align-self: flex-start; padding: 3px 10px; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #c4a6ff; background: #000; border: 1px solid #8b5cf6; border-radius: 99px; }
 .period-left { font-size: 1.8rem; }
 .period-left.negative { color: var(--red); }
 .period-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }

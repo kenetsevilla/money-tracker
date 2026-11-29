@@ -760,7 +760,7 @@ styleSelect($("type"), "Type");
 styleSelect($("dateFormat"), "Date display");
 
 // ---- Sidebar ----
-const VIEWS = { savings: "Savings", debt: "Debt", allowance: "Allowance" };
+const VIEWS = { savings: "Savings Tracker", debt: "Debt Tracker", allowance: "Allowance Tracker" };
 
 function showView(name) {
   if (!Object.hasOwn(VIEWS, name)) name = "savings";
@@ -949,6 +949,9 @@ function periodBox(p) {
   const received = moveTotal(p.transactions, "IN");
   const spent = moveTotal(p.transactions, "OUT");
   const box = make("article", "card period");
+  // Only an indicator: an ended period can still be changed
+  const daysOver = Math.round((Date.parse(todayText()) - Date.parse(p.end)) / 86400000);
+  if (daysOver > 0) box.append(make("span", "ended", daysOver === 1 ? "Ended yesterday" : "Ended " + daysOver + " days ago"));
   box.append(make("h3", "", periodName(p)));
   if (p.note) box.append(make("small", "muted", p.note));
   box.append(make("strong", "period-left" + (received < spent ? " negative" : ""), peso((received - spent) / 100)),
