@@ -96,6 +96,7 @@ button {
 }
 button:hover { filter: brightness(1.12); }
 button:active { transform: scale(0.97); }
+button:disabled { opacity: 0.45; cursor: not-allowed; filter: none; transform: none; }
 button.danger { background: #be123c; border-color: #be123c; }
 .toggle, .close, #cancelBtn { background: transparent; border-color: var(--line); }
 .toggle, .add { padding: 8px 14px; font-size: 0.9rem; }
@@ -225,6 +226,23 @@ tr.overdue td:first-child { color: var(--red); font-weight: 700; }
 .moves li { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .moves li div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .moves button.small { margin: 0; flex: none; }
+
+/* The big view of one period */
+.period.expanded { height: auto; margin: 0; box-shadow: none; }
+.period.expanded > .moves { flex: none; max-height: 55vh; }
+#viewDialog { width: min(900px, calc(100% - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+
+/* ---- Budget ---- */
+.month-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+.month-bar strong { min-width: 9.5em; text-align: center; font-size: 1.1rem; }
+.month-bar button { padding: 6px 14px; font-size: 1.1rem; line-height: 1; }
+.stat strong.negative { color: var(--red); }
+td.money-in, td.money-out { font-weight: 700; }
+.usage { display: flex; align-items: center; gap: 8px; min-width: 150px; }
+.usage progress { flex: 1; }
+.usage small { width: 3em; text-align: right; color: var(--muted); }
+progress.over::-webkit-progress-value { background: var(--red); }
+progress.over::-moz-progress-bar { background: var(--red); }
 
 /* ---- Pop-ups ---- */
 /* overflow: visible lets dropdown lists float over the pop-up instead of making it scroll */

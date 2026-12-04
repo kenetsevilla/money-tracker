@@ -5,7 +5,9 @@
 //     "debts":     [{ "type": "OWE" | "OWED", "person", "amount", "date", "due", "note",
 //                     "payments": [{ "date", "amount", "note" }] }],
 //     "allowance": [{ "start", "end", "note",
-//                     "transactions": [{ "date", "type": "IN" | "OUT", "amount", "what", "note" }] }]
+//                     "transactions": [{ "date", "type": "IN" | "OUT", "amount", "what", "note" }] }],
+//     "budgets":   [{ "name", "limit" }],                       (a monthly limit per category)
+//     "expenses":  [{ "date", "category", "amount", "note" }]
 //   }
 // Dates are YYYY-MM-DD ("due" is "" when there is none). Archived items have "archived": true.
 
@@ -19,6 +21,7 @@ let serverMode = false;
 let showArchived = false;
 let debtArchived = false;
 let allowArchived = false;
+let expenseArchived = false;
 let editing = null; // the entry being edited, or null when adding
 
 const $ = (id) => document.getElementById(id);
@@ -82,7 +85,9 @@ function parse(text) {
   // Each allowance item is a period holding its own received/spent records
   const allowance = check(db.allowance, "allowance", (p) => typeof p.start === "string" &&
     typeof p.end === "string" && Array.isArray(p.transactions) && p.transactions.every(isMove));
-  return { goal: Number(db.goal), goalNote: String(db.goalNote || ""), entries, debts, allowance };
+  const budgets = check(db.budgets, "budgets", (c) => typeof c.name === "string" && c.name.trim() !== "" && money(c.limit));
+  const expenses = check(db.expenses, "expenses", (e) => typeof e.date === "string" && typeof e.category === "string" && money(e.amount));
+  return { goal: Number(db.goal), goalNote: String(db.goalNote || ""), entries, debts, allowance, budgets, expenses };
 }
 
 function serialize(d) {
@@ -247,6 +252,7 @@ function render() {
   $("app").hidden = false;
   renderDebts();
   renderAllowance();
+  renderBudget();
   $("balance").textContent = peso(balance);
   $("progress").value = data.goal ? Math.max(0, Math.min(100, (balance / data.goal) * 100)) : 0;
   $("goalText").textContent = !data.goal ? "No goal set yet."
@@ -520,13 +526,15 @@ $("settingsClose").onclick = () => $("settingsDialog").close();
 $("resetBtn").onclick = () => {
   $("settingsDialog").close();
   const name = serverName || (fileHandle && fileHandle.name) || "savings_db.json";
-  ask("Reset database?", "All savings, debts and allowance in " + name + " will be erased. This cannot be undone.",
+  ask("Reset database?", "All savings, debts, allowance and budget in " + name + " will be erased. This cannot be undone.",
     "Reset", true, (d) => {
       d.goal = 0;
       d.goalNote = "";
       d.entries = [];
       d.debts = [];
       d.allowance = [];
+      d.budgets = [];
+      d.expenses = [];
     });
 };
 $("cancelBtn").onclick = () => $("confirmDialog").close();
@@ -760,7 +768,7 @@ styleSelect($("type"), "Type");
 styleSelect($("dateFormat"), "Date display");
 
 // ---- Sidebar ----
-const VIEWS = { savings: "Savings Tracker", debt: "Debt Tracker", allowance: "Allowance Tracker" };
+const VIEWS = { savings: "Savings Tracker", debt: "Debt Tracker", allowance: "Allowance Tracker", budget: "Budget Tracker" };
 
 function showView(name) {
   if (!Object.hasOwn(VIEWS, name)) name = "savings";
@@ -944,11 +952,11 @@ function make(tag, className, text) {
   return element;
 }
 
-function periodBox(p) {
+function periodBox(p, expanded = false) {
   const key = JSON.stringify(p);
   const received = moveTotal(p.transactions, "IN");
   const spent = moveTotal(p.transactions, "OUT");
-  const box = make("article", "card period");
+  const box = make("article", "card period" + (expanded ? " expanded" : ""));
   // Only an indicator, sitting on the top border: an ended period can still be changed
   const daysOver = Math.round((Date.parse(todayText()) - Date.parse(p.end)) / 86400000);
   if (daysOver > 0) {
@@ -986,8 +994,9 @@ function periodBox(p) {
   box.append(list);
 
   const actions = make("div", "period-actions");
+  if (!expanded) actions.append(actionButton("View", "small", () => openView(p)));
   if (!p.archived) actions.append(actionButton("Edit period", "small", () => openPeriod(p)));
-  actions.append(...archiveButtons("allowance", p, "The period " + periodName(p)));
+  if (!expanded) actions.append(...archiveButtons("allowance", p, "The period " + periodName(p))); // not from the big view
   box.append(actions);
   return box;
 }
@@ -1007,7 +1016,24 @@ function renderAllowance() {
   $("allowBoxes").replaceChildren(...boxes);
   if (!boxes.length) $("allowBoxes").append(make("p", "muted", allowArchived ? "Nothing archived." : "No periods yet."));
   sizePeriods();
+  refreshView();
 }
+
+// The big view of one period, kept up to date while it is open
+let viewing = -1; // position of that period in the list
+function openView(period) {
+  viewing = data.allowance.indexOf(period);
+  $("viewDialog").showModal();
+  refreshView();
+}
+
+function refreshView() {
+  if (!$("viewDialog").open) return;
+  const period = data.allowance[viewing];
+  if (period) $("viewBody").replaceChildren(periodBox(period, true));
+  else $("viewDialog").close();
+}
+$("viewClose").onclick = () => $("viewDialog").close();
 
 // Boxes reach from where they start to a small gap above the bottom of the screen
 function sizePeriods() {
@@ -1088,6 +1114,144 @@ $("allowToggle").onclick = () => {
   allowArchived = !allowArchived;
   render();
 };
+// ---- Budget: a monthly limit for each category, and the expenses counted against it ----
+let budgetMonth = todayText().slice(0, 7); // the month shown, as YYYY-MM
+let editingCategory = null;
+let editingExpense = null;
+
+const monthDate = (ym, by = 0) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)) - 1 + by, 1);
+const monthName = (ym) => monthDate(ym).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+const shiftMonth = (ym, by) => { const d = monthDate(ym, by); return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
+const signed = (cents) => (cents < 0 ? "−" : "") + peso(Math.abs(cents) / 100);
+
+function renderBudget() {
+  const inMonth = data.expenses.filter((e) => e.date.startsWith(budgetMonth));
+  const counted = inMonth.filter((e) => !e.archived);
+  const spentIn = (name) => counted.filter((e) => e.category === name).reduce((sum, e) => sum + toCents(e.amount), 0);
+  const budgeted = data.budgets.reduce((sum, c) => sum + toCents(c.limit), 0);
+  const spent = counted.reduce((sum, e) => sum + toCents(e.amount), 0);
+  $("budgetMonth").textContent = monthName(budgetMonth);
+  $("budgetTotal").textContent = peso(budgeted / 100);
+  $("budgetSpent").textContent = peso(spent / 100);
+  $("budgetLeft").textContent = signed(budgeted - spent);
+  $("budgetLeft").className = spent > budgeted ? "negative" : "";
+
+  // One row per category; spending in a removed category still shows, without a budget
+  $("categoryRows").replaceChildren();
+  const line = (name, category) => {
+    const used = spentIn(name);
+    const limit = category ? toCents(category.limit) : null;
+    const { row, cell } = addRow("categoryRows", [name + (category ? "" : " (no budget)"), peso(used / 100),
+      category ? peso(limit / 100) : "—", category ? signed(limit - used) : "—", ""]);
+    wrapText(row.cells[0], "name-cell");
+    if (!category) return;
+    row.cells[3].className = used > limit ? "money-out" : "money-in";
+    const usage = make("div", "usage");
+    const bar = document.createElement("progress");
+    bar.max = limit;
+    bar.value = used;
+    bar.className = used > limit ? "over" : "";
+    usage.append(bar, make("small", "", Math.round((used / limit) * 100) + "%"));
+    row.cells[4].append(usage);
+    const key = JSON.stringify(category);
+    cell.append(actionButton("Edit", "small", () => openCategory(category)),
+      actionButton("Remove", "small delete", () => ask("Remove category?",
+        name + " will be removed from the budget. Its expenses are kept and show as having no budget.", "Remove", true,
+        changeItem("budgets", key, (list, i) => list.splice(i, 1)))));
+  };
+  [...data.budgets].reverse().forEach((c) => line(c.name, c)); // newest on top
+  const known = new Set(data.budgets.map((c) => c.name));
+  [...new Set(counted.map((e) => e.category))].filter((name) => !known.has(name)).forEach((name) => line(name, null));
+
+  listHeader(inMonth, expenseArchived, "expenseTitle", "Expenses", "expenseToggle", "addExpenseBtn");
+  $("addExpenseBtn").disabled = !data.budgets.length;
+  $("addExpenseBtn").title = data.budgets.length ? "" : "Add a category first";
+  $("expenseRows").replaceChildren();
+  inMonth.filter((e) => Boolean(e.archived) === expenseArchived)
+    .reverse() // newest added on top
+    .forEach((e) => {
+      const { row, cell } = addRow("expenseRows", [showDate(e.date), e.category, "−" + peso(Number(e.amount)), e.note || ""]);
+      row.className = "out";
+      wrapText(row.cells[1], "name-cell");
+      wrapText(row.cells[3], "note-cell");
+      if (!e.archived) cell.append(actionButton("Edit", "small", () => openExpense(e)));
+      cell.append(...archiveButtons("expenses", e, "The " + peso(Number(e.amount)) + " expense for " + e.category));
+    });
+}
+
+$("monthPrev").onclick = () => { budgetMonth = shiftMonth(budgetMonth, -1); renderBudget(); };
+$("monthNext").onclick = () => { budgetMonth = shiftMonth(budgetMonth, 1); renderBudget(); };
+$("expenseToggle").onclick = () => {
+  expenseArchived = !expenseArchived;
+  renderBudget();
+};
+
+function openCategory(category) {
+  editingCategory = category ? JSON.stringify(category) : null;
+  $("categoryFormTitle").textContent = category ? "Edit category" : "Add category";
+  $("categorySubmit").textContent = category ? "Save changes" : "Add";
+  $("categoryName").value = category ? category.name : "";
+  $("categoryLimit").value = category ? category.limit : "";
+  $("categoryError").textContent = "";
+  $("categoryDialog").showModal();
+}
+
+$("categoryForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const fields = { name: $("categoryName").value.trim(), limit: Number($("categoryLimit").value) };
+  const old = editingCategory ? JSON.parse(editingCategory) : null;
+  const change = (d) => {
+    if (d.budgets.some((c) => c.name.toLowerCase() === fields.name.toLowerCase() && (!old || c.name !== old.name))) {
+      throw new Error("There is already a category with that name.");
+    }
+    if (!old) return d.budgets.push(fields);
+    changeItem("budgets", editingCategory, (list, i) => (list[i] = fields))(d);
+    d.expenses.forEach((e) => { if (e.category === old.name) e.category = fields.name; }); // keep them together
+  };
+  if (await save(change)) $("categoryDialog").close();
+  else $("categoryError").textContent = $("status").textContent;
+};
+
+function openExpense(expense) {
+  editingExpense = expense ? JSON.stringify(expense) : null;
+  $("expenseFormTitle").textContent = expense ? "Edit expense" : "Add expense";
+  $("expenseSubmit").textContent = expense ? "Save changes" : "Add";
+  const names = data.budgets.map((c) => c.name);
+  if (expense && !names.includes(expense.category)) names.push(expense.category);
+  $("expenseCategory").replaceChildren(...names.sort((a, b) => a.localeCompare(b)).map((n) => new Option(n, n)));
+  if (expense) $("expenseCategory").value = expense.category;
+  // Dates stay inside the month shown, so the new expense appears right here
+  const first = budgetMonth + "-01";
+  const last = budgetMonth + "-" + pad(new Date(Number(budgetMonth.slice(0, 4)), Number(budgetMonth.slice(5)), 0).getDate());
+  $("expenseDate").min = first;
+  $("expenseDate").max = last;
+  const today = todayText();
+  $("expenseDate").value = expense ? expense.date : today.startsWith(budgetMonth) ? today : first;
+  $("expenseAmount").value = expense ? expense.amount : "";
+  $("expenseNote").value = expense ? expense.note || "" : "";
+  $("expenseError").textContent = "";
+  $("expenseDialog").showModal();
+}
+
+$("expenseForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const expense = {
+    date: $("expenseDate").value, category: $("expenseCategory").value,
+    amount: Number($("expenseAmount").value), note: $("expenseNote").value.trim(),
+  };
+  const change = editingExpense
+    ? changeItem("expenses", editingExpense, (list, i) => (list[i] = expense))
+    : (d) => d.expenses.push(expense);
+  if (await save(change)) $("expenseDialog").close();
+  else $("expenseError").textContent = $("status").textContent;
+};
+
+$("addCategoryBtn").onclick = () => openCategory(null);
+$("addExpenseBtn").onclick = () => openExpense(null);
+$("categoryClose").onclick = () => $("categoryDialog").close();
+$("expenseClose").onclick = () => $("expenseDialog").close();
+styleSelect($("expenseCategory"), "Category");
+
 styleSelect($("debtType"), "Debt type");
 styleSelect($("allowType"), "Type");
 showView(location.hash.slice(1));
