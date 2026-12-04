@@ -10,7 +10,8 @@
 //                     "categories": [{ "name", "limit" }],
 //                     "expenses":   [{ "date", "category", "amount", "note" }] }]
 //   }
-// A savings withdrawal to "Allowance" and its record in an allowance period share the same "link".
+// A savings entry to "Allowance" and its record in an allowance period share the same "link".
+// Budget expenses and allowance records also get an "added" time, so lists can show the newest on top.
 // Dates are YYYY-MM-DD ("due" is "" when there is none). Archived items have "archived": true.
 
 let data = { goal: 0, entries: [] };
@@ -843,11 +844,17 @@ function transferPeriod(d, date) {
 }
 
 function syncTransfer(d, entry) {
-  if (entry.link) d.allowance.forEach((p) => (p.transactions = p.transactions.filter((m) => m.link !== entry.link)));
+  let added = Date.now();
+  if (entry.link) {
+    d.allowance.forEach((p) => (p.transactions = p.transactions.filter((m) => {
+      if (m.link === entry.link) added = m.added || added; // the rebuilt record keeps its place in the lists
+      return m.link !== entry.link;
+    })));
+  }
   if (!isTransfer(entry)) return delete entry.link;
   entry.link = entry.link || newLink();
-  transferPeriod(d, entry.date).transactions.push(
-    { date: entry.date, type: entry.type === "OUT" ? "IN" : "OUT", amount: entry.amount, what: "Savings", note: entry.note, link: entry.link });
+  transferPeriod(d, entry.date).transactions.push({ date: entry.date, type: entry.type === "OUT" ? "IN" : "OUT",
+    amount: entry.amount, what: "Savings", note: entry.note, link: entry.link, added });
 }
 
 function addRow(body, values) {
@@ -1176,8 +1183,8 @@ $("allowForm").onsubmit = async (event) => {
   if (link) move.link = link;
   const change = (d) => {
     changeItem("allowance", movePeriod, (all, i) => {
-      if (editingMove === null) all[i].transactions.push(move);
-      else all[i].transactions[editingMove] = move;
+      if (editingMove === null) all[i].transactions.push({ ...move, added: Date.now() });
+      else all[i].transactions[editingMove] = { ...move, added: all[i].transactions[editingMove].added };
     })(d);
     if (link) d.entries.push({ date: move.date, type: move.type === "IN" ? "OUT" : "IN", amount: move.amount, where: "Allowance", note: move.note, link });
   };
@@ -1307,11 +1314,11 @@ function renderBudget() {
   $("expenseRows").replaceChildren();
   // Spending from the allowance is listed with the expenses; it is changed in the Allowance panel
   const fromBank = expenseArchived ? [] : data.allowance.filter((p) => !p.archived).flatMap((p) => p.transactions)
-    .filter((m) => m.type === "OUT" && m.date.startsWith(month));
+    .filter((m) => m.type === "OUT" && m.date.startsWith(month)).reverse();
   const items = [...budget.expenses.filter((e) => Boolean(e.archived) === expenseArchived)
     .reverse() // newest added on top
-    .map((e) => ({ date: e.date, e })), ...fromBank.map((m) => ({ date: m.date, m }))];
-  if (fromBank.length) items.sort((a, b) => b.date.localeCompare(a.date)); // keeps the order of equal dates
+    .map((e) => ({ added: e.added, e })), ...fromBank.map((m) => ({ added: m.added, m }))];
+  items.sort((a, b) => (b.added || 0) - (a.added || 0)); // newest added on top; older records without a time keep their order below
   items.forEach(({ e, m }) => {
     const { row, cell } = addRow("expenseRows", e
       ? [showDate(e.date), e.category, "−" + peso(Number(e.amount)), e.note || ""]
@@ -1433,15 +1440,15 @@ $("expenseForm").onsubmit = async (event) => {
   const month = budgetMonth;
   const expense = {
     date: $("expenseDate").value, category: $("expenseCategory").value,
-    amount: Number($("expenseAmount").value), note: $("expenseNote").value.trim(),
+    amount: Number($("expenseAmount").value), note: $("expenseNote").value.trim(), added: Date.now(),
   };
   const owner = (d) => monthBudget(d, month);
   // An expense in the Allowance category is spending from the bank, so it is recorded there
   const change = editingExpense
-    ? changeItem("expenses", editingExpense, (list, i) => (list[i] = expense), owner)
+    ? changeItem("expenses", editingExpense, (list, i) => (list[i] = { ...expense, added: list[i].added }), owner)
     : expense.category === "Allowance"
       ? (d) => transferPeriod(d, expense.date).transactions.push(
-          { date: expense.date, type: "OUT", amount: expense.amount, what: expense.note || "Expense", note: "" })
+          { date: expense.date, type: "OUT", amount: expense.amount, what: expense.note || "Expense", note: "", added: expense.added })
       : (d) => owner(d).expenses.push(expense);
   if (await save(change)) $("expenseDialog").close();
   else $("expenseError").textContent = $("status").textContent;
