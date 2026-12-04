@@ -1,0 +1,74 @@
+{
+  "goal": 0,
+  "goalNote": "",
+  "entries": [
+    {
+      "date": "2026-12-05",
+      "type": "OUT",
+      "amount": 5000,
+      "where": "Allowance",
+      "note": "",
+      "link": "mx9n1b2ndm81ok"
+    },
+    {
+      "date": "2026-12-05",
+      "type": "IN",
+      "amount": 50000,
+      "where": "Salary",
+      "note": ""
+    }
+  ],
+  "debts": [],
+  "allowance": [
+    {
+      "start": "2026-12-05",
+      "end": "2026-12-11",
+      "note": "",
+      "transactions": [
+        {
+          "date": "2026-12-05",
+          "type": "IN",
+          "amount": 5000,
+          "what": "Savings",
+          "note": "",
+          "link": "mx9n1b2ndm81ok"
+        },
+        {
+          "date": "2026-12-05",
+          "type": "OUT",
+          "amount": 500,
+          "what": "Expense",
+          "note": ""
+        },
+        {
+          "date": "2026-12-05",
+          "type": "OUT",
+          "amount": 172,
+          "what": "Farre",
+          "note": ""
+        },
+        {
+          "date": "2026-12-05",
+          "type": "OUT",
+          "amount": 500,
+          "what": "testes",
+          "note": ""
+        }
+      ]
+    },
+    {
+      "start": "2026-12-05",
+      "end": "2026-12-05",
+      "note": "",
+      "transactions": [],
+      "archived": true
+    }
+  ],
+  "budgets": [
+    {
+      "month": "2026-12",
+      "categories": [],
+      "expenses": []
+    }
+  ]
+}

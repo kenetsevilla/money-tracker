@@ -187,6 +187,7 @@ td.note-cell div { min-width: 160px; overflow-wrap: anywhere; }
 /* Very long places and names wrap instead of squeezing the note */
 td.name-cell div { width: max-content; max-width: 180px; white-space: normal; overflow-wrap: anywhere; }
 .row-actions { text-align: right; }
+.row-actions .muted { padding-right: 10px; } /* lines up with the text inside the buttons */
 #view-debt .row-actions button { margin-left: 4px; }
 
 /* Amount colours. Green: money in or owed to you. Unpaid debt totals stay white. */
@@ -235,7 +236,12 @@ tr.overdue td:first-child { color: var(--red); font-weight: 700; }
 /* ---- Budget ---- */
 .month-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
 .month-bar strong { min-width: 9.5em; text-align: center; font-size: 1.1rem; }
-.month-bar button { padding: 6px 14px; font-size: 1.1rem; line-height: 1; }
+.month-bar > button { padding: 6px 14px; font-size: 1.1rem; line-height: 1; }
+.month-actions { display: flex; gap: 8px; margin-left: auto; }
+#deleteBudgetBtn { color: var(--red); border-color: #6b2b45; }
+.check { display: flex; align-items: center; gap: 8px; }
+input[type="checkbox"] { width: 18px; height: 18px; padding: 0; accent-color: var(--accent); }
+#budgetEmpty { color: var(--muted); }
 .stat strong.negative { color: var(--red); }
 td.money-in, td.money-out { font-weight: 700; }
 .usage { display: flex; align-items: center; gap: 8px; min-width: 150px; }

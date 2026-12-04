@@ -6,9 +6,11 @@
 //                     "payments": [{ "date", "amount", "note" }] }],
 //     "allowance": [{ "start", "end", "note",
 //                     "transactions": [{ "date", "type": "IN" | "OUT", "amount", "what", "note" }] }],
-//     "budgets":   [{ "name", "limit" }],                       (a monthly limit per category)
-//     "expenses":  [{ "date", "category", "amount", "note" }]
+//     "budgets":   [{ "month": "YYYY-MM",
+//                     "categories": [{ "name", "limit" }],
+//                     "expenses":   [{ "date", "category", "amount", "note" }] }]
 //   }
+// A savings withdrawal to "Allowance" and its record in an allowance period share the same "link".
 // Dates are YYYY-MM-DD ("due" is "" when there is none). Archived items have "archived": true.
 
 let data = { goal: 0, entries: [] };
@@ -69,6 +71,7 @@ function parse(text) {
     }
     const entry = { date: e.date, type: e.type, amount: Number(e.amount), where: String(e.where || ""), note: String(e.note || "") };
     if (e.archived === true) entry.archived = true;
+    if (typeof e.link === "string") entry.link = e.link;
     return entry;
   });
   // A new database has no debts or allowance yet
@@ -85,9 +88,20 @@ function parse(text) {
   // Each allowance item is a period holding its own received/spent records
   const allowance = check(db.allowance, "allowance", (p) => typeof p.start === "string" &&
     typeof p.end === "string" && Array.isArray(p.transactions) && p.transactions.every(isMove));
-  const budgets = check(db.budgets, "budgets", (c) => typeof c.name === "string" && c.name.trim() !== "" && money(c.limit));
-  const expenses = check(db.expenses, "expenses", (e) => typeof e.date === "string" && typeof e.category === "string" && money(e.amount));
-  return { goal: Number(db.goal), goalNote: String(db.goalNote || ""), entries, debts, allowance, budgets, expenses };
+  // The first budget version had one list of limits and one list of expenses for every month
+  if (Array.isArray(db.expenses)) {
+    const months = new Set([todayText().slice(0, 7), ...db.expenses.map((e) => String(e && e.date).slice(0, 7))]);
+    db.budgets = [...months].sort().map((month) => ({
+      month,
+      categories: (db.budgets || []).map((c) => ({ name: c.name, limit: c.limit })),
+      expenses: db.expenses.filter((e) => String(e && e.date).startsWith(month)),
+    }));
+  }
+  const isExpense = (e) => e && typeof e.date === "string" && typeof e.category === "string" && money(e.amount);
+  const budgets = check(db.budgets, "budgets", (b) => /^\d{4}-\d{2}$/.test(b.month) &&
+    Array.isArray(b.categories) && b.categories.every((c) => c && typeof c.name === "string" && c.name.trim() !== "" && money(c.limit)) &&
+    Array.isArray(b.expenses) && b.expenses.every(isExpense));
+  return { goal: Number(db.goal), goalNote: String(db.goalNote || ""), entries, debts, allowance, budgets };
 }
 
 function serialize(d) {
@@ -280,18 +294,25 @@ function render() {
       wrapText(row.cells[4], "note-cell");
       const summary = kind + " of " + peso(e.amount) + " on " + showDate(e.date);
       const key = JSON.stringify(e);
-      const edit = (apply) => changeItem("entries", key, apply);
+      // A withdrawal to the allowance is archived, restored or deleted together with its allowance record
+      const edit = (apply) => (d) => changeItem("entries", key, (list, i) => {
+        const entry = list[i];
+        apply(list, i);
+        syncTransfer(d, entry);
+      })(d);
       const cell = row.insertCell();
       cell.className = "row-actions";
       if (!showArchived) {
         cell.append(actionButton("Edit", "small", () => openEntry(e)),
           actionButton("Archive", "small", () => ask("Archive entry?",
-          summary + " will be hidden and no longer counted in your balance.", "Archive", false,
+          summary + " will be hidden and no longer counted in your balance." +
+          (e.link ? " The matching amount in your allowance is removed too." : ""), "Archive", false,
           edit((list, i) => (list[i].archived = true)))));
       } else {
         cell.append(
           actionButton("Unarchive", "small", () => ask("Unarchive entry?",
-            summary + " will return to your history and balance.", "Unarchive", false,
+            summary + " will return to your history and balance." +
+            (isTransfer({ ...e, archived: false }) ? " The matching amount in your allowance is restored too." : ""), "Unarchive", false,
             edit((list, i) => delete list[i].archived))),
           actionButton("Delete", "small delete", () => ask("Delete permanently?",
             summary + " will be deleted. This cannot be undone.", "Delete", true,
@@ -534,7 +555,6 @@ $("resetBtn").onclick = () => {
       d.debts = [];
       d.allowance = [];
       d.budgets = [];
-      d.expenses = [];
     });
 };
 $("cancelBtn").onclick = () => $("confirmDialog").close();
@@ -582,8 +602,18 @@ function openEntry(entry) {
   $("note").value = entry ? entry.note : "";
   $("formError").textContent = "";
   closePlaces();
+  showTransferHint();
   $("entryDialog").showModal();
 }
+function showTransferHint() {
+  $("transferHint").hidden = !isTransfer({ where: $("where").value });
+  $("transferHint").textContent = $("type").value === "OUT"
+    ? "This will also be added to your allowance."
+    : "This will also be taken out of your allowance.";
+}
+$("where").addEventListener("input", showTransferHint);
+$("whereList").addEventListener("click", showTransferHint); // a place picked from the list
+$("type").addEventListener("change", showTransferHint);
 $("addBtn").onclick = () => openEntry(null);
 $("closeBtn").onclick = () => $("entryDialog").close();
 
@@ -659,7 +689,7 @@ function uniquePlaces(names) {
 }
 
 const closePlaces = placeBox($("where"), $("whereToggle"), $("whereList"),
-  () => uniquePlaces(data.entries.map((e) => e.where)));
+  () => uniquePlaces([...data.entries.map((e) => e.where), "Allowance"]));
 const closeAllowPlaces = placeBox($("allowFor"), $("allowForToggle"), $("allowList"),
   () => uniquePlaces(data.allowance.flatMap((p) => p.transactions.map((m) => m.what))));
 
@@ -672,9 +702,12 @@ $("entryForm").onsubmit = async (event) => {
     where: $("where").value.trim(),
     note: $("note").value.trim(),
   };
-  const change = editing
-    ? changeItem("entries", editing, (list, i) => (list[i] = entry))
-    : (d) => d.entries.push(entry);
+  const change = (d) => {
+    let saved = entry;
+    if (editing) changeItem("entries", editing, (list, i) => (saved = list[i] = { ...entry, link: list[i].link }))(d);
+    else d.entries.push(entry);
+    syncTransfer(d, saved);
+  };
   if (await save(change)) $("entryDialog").close();
   else $("formError").textContent = $("status").textContent; // the page behind is covered
 };
@@ -768,7 +801,7 @@ styleSelect($("type"), "Type");
 styleSelect($("dateFormat"), "Date display");
 
 // ---- Sidebar ----
-const VIEWS = { savings: "Savings Tracker", debt: "Debt Tracker", allowance: "Allowance Tracker", budget: "Budget Tracker" };
+const VIEWS = { savings: "Savings Tracker", allowance: "Allowance Tracker", budget: "Budget Tracker", debt: "Debt Tracker" };
 
 function showView(name) {
   if (!Object.hasOwn(VIEWS, name)) name = "savings";
@@ -783,12 +816,38 @@ document.querySelectorAll(".sidebar button").forEach((b) => (b.onclick = () => s
 
 // ---- Shared list helpers ----
 // Change or remove one item, found by its exact content
-function changeItem(listName, key, apply) {
+// owner picks the object holding the list (the whole database unless it is inside a month's budget)
+function changeItem(listName, key, apply, owner = (d) => d) {
   return (d) => {
-    const i = d[listName].findIndex((x) => JSON.stringify(x) === key);
+    const list = owner(d)[listName];
+    const i = list.findIndex((x) => JSON.stringify(x) === key);
     if (i === -1) throw new Error("That entry changed. Reload the page.");
-    apply(d[listName], i);
+    apply(list, i);
   };
+}
+
+// ---- Moving money between savings and the allowance bank ----
+// A savings entry where "Where" is Allowance and a record in an allowance period are one transfer:
+// a withdrawal adds to the bank, a deposit takes from it. Both carry the same "link", and
+// syncTransfer rebuilds the allowance side after every savings change.
+const isTransfer = (e) => !e.archived && e.where.trim().toLowerCase() === "allowance";
+const newLink = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+// The period covering the date, or else the newest one
+function transferPeriod(d, date) {
+  const open = d.allowance.filter((p) => !p.archived);
+  const found = open.find((p) => p.start <= date && date <= p.end) ||
+    open.reduce((newest, p) => (!newest || p.start >= newest.start ? p : newest), null);
+  if (!found) throw new Error("Create an allowance period first.");
+  return found;
+}
+
+function syncTransfer(d, entry) {
+  if (entry.link) d.allowance.forEach((p) => (p.transactions = p.transactions.filter((m) => m.link !== entry.link)));
+  if (!isTransfer(entry)) return delete entry.link;
+  entry.link = entry.link || newLink();
+  transferPeriod(d, entry.date).transactions.push(
+    { date: entry.date, type: entry.type === "OUT" ? "IN" : "OUT", amount: entry.amount, what: "Savings", note: entry.note, link: entry.link });
 }
 
 function addRow(body, values) {
@@ -800,9 +859,9 @@ function addRow(body, values) {
 }
 
 // Archive for active items; Unarchive and Delete for archived ones
-function archiveButtons(listName, item, summary) {
+function archiveButtons(listName, item, summary, owner) {
   const key = JSON.stringify(item);
-  const change = (apply) => changeItem(listName, key, apply);
+  const change = (apply) => changeItem(listName, key, apply, owner);
   if (!item.archived) {
     return [actionButton("Archive", "small", () => ask("Archive entry?",
       summary + " will be hidden and left out of the totals.", "Archive", false,
@@ -941,6 +1000,7 @@ $("payForm").onsubmit = async (event) => {
 let editingPeriod = null;
 let movePeriod = null; // the period receiving or spending
 let editingMove = null; // position of the record being edited
+let carried = new Map(); // period -> money carried over from the periods before it
 
 const moveTotal = (moves, type) => moves.filter((m) => m.type === type).reduce((sum, m) => sum + toCents(m.amount), 0);
 const periodName = (p) => showDate(p.start) + " – " + showDate(p.end);
@@ -964,8 +1024,11 @@ function periodBox(p, expanded = false) {
   }
   box.append(make("h3", "", periodName(p)));
   if (p.note) box.append(make("small", "muted", p.note));
-  box.append(make("strong", "period-left" + (received < spent ? " negative" : ""), peso((received - spent) / 100)),
-    make("small", "muted", "Received " + peso(received / 100) + " · Spent " + peso(spent / 100)));
+  const carry = carried.get(p) || 0; // the allowance is one bank: what is left moves on to the next period
+  const left = carry + received - spent;
+  box.append(make("strong", "period-left" + (left < 0 ? " negative" : ""), signed(left)),
+    make("small", "muted", (carry ? "Carried over " + signed(carry) + " · " : "") +
+      "Received " + peso(received / 100) + " · Spent " + peso(spent / 100)));
 
   if (!p.archived) {
     const buttons = make("div", "period-buttons");
@@ -983,10 +1046,18 @@ function periodBox(p, expanded = false) {
       (m.type === "IN" ? "+" : "−") + peso(Number(m.amount)));
     item.append(info, amount);
     if (!p.archived) {
-      item.append(actionButton("Edit", "small", () => openMove(p, m.type, index)),
-        actionButton("✕", "small delete", () => ask("Remove record?",
-          m.what + " (" + peso(Number(m.amount)) + ") will be removed.", "Remove", true,
-          changeItem("allowance", key, (all, i) => all[i].transactions.splice(index, 1)))));
+      if (!m.link) item.append(actionButton("Edit", "small", () => openMove(p, m.type, index))); // a transfer is edited in Savings
+      item.append(actionButton("✕", "small delete", () => ask("Remove record?",
+        m.what + " (" + peso(Number(m.amount)) + ") will be removed." +
+          (m.link ? " The matching entry in Savings is archived too." : ""), "Remove", true,
+        (d) => {
+          changeItem("allowance", key, (all, i) => all[i].transactions.splice(index, 1))(d);
+          const from = m.link && d.entries.find((e) => e.link === m.link);
+          if (from) {
+            from.archived = true;
+            delete from.link;
+          }
+        })));
       item.lastChild.setAttribute("aria-label", "Remove");
     }
     return item;
@@ -1010,9 +1081,16 @@ function renderAllowance() {
   $("allowLeft").textContent = peso((received - spent) / 100);
   listHeader(data.allowance, allowArchived, "allowTitle", "Allowance", "allowToggle", "addAllowBtn");
 
+  // Oldest period first: whatever is left at its end carries into the next one
+  let running = 0;
+  carried = new Map();
+  data.allowance.filter((p) => !p.archived).sort((a, b) => a.start.localeCompare(b.start)).forEach((p) => {
+    carried.set(p, running);
+    running += moveTotal(p.transactions, "IN") - moveTotal(p.transactions, "OUT");
+  });
   const boxes = data.allowance.filter((p) => Boolean(p.archived) === allowArchived)
     .reverse() // newest added first
-    .map(periodBox);
+    .map((p) => periodBox(p));
   $("allowBoxes").replaceChildren(...boxes);
   if (!boxes.length) $("allowBoxes").append(make("p", "muted", allowArchived ? "Nothing archived." : "No periods yet."));
   sizePeriods();
@@ -1082,24 +1160,45 @@ function openMove(period, type, index) {
   $("allowFor").value = move ? move.what : "";
   $("allowNote").value = move ? move.note || "" : "";
   $("allowError").textContent = "";
+  $("fromSavings").checked = false;
+  showFromSavings();
   closeAllowPlaces();
   $("allowDialog").showModal();
 }
 
 $("allowForm").onsubmit = async (event) => {
   event.preventDefault();
+  const link = $("fromSavings").checked ? newLink() : null; // the box is only ticked while it is shown
   const move = {
     date: $("allowDate").value, type: $("allowType").value, amount: Number($("allowAmount").value),
-    what: $("allowFor").value.trim(), note: $("allowNote").value.trim(),
+    what: link ? "Savings" : $("allowFor").value.trim(), note: $("allowNote").value.trim(),
   };
-  const change = changeItem("allowance", movePeriod, (all, i) => {
-    if (editingMove === null) all[i].transactions.push(move);
-    else all[i].transactions[editingMove] = move;
-  });
+  if (link) move.link = link;
+  const change = (d) => {
+    changeItem("allowance", movePeriod, (all, i) => {
+      if (editingMove === null) all[i].transactions.push(move);
+      else all[i].transactions[editingMove] = move;
+    })(d);
+    if (link) d.entries.push({ date: move.date, type: move.type === "IN" ? "OUT" : "IN", amount: move.amount, where: "Allowance", note: move.note, link });
+  };
   if (await save(change)) $("allowDialog").close();
   else $("allowError").textContent = $("status").textContent;
 };
 $("periodClose").onclick = () => $("periodDialog").close();
+
+// The savings checkbox only fits a new record, and its wording follows Receive or Spend
+function showFromSavings() {
+  $("fromSavingsRow").hidden = editingMove !== null;
+  $("fromSavingsText").textContent = $("allowType").value === "IN" ? "Take this from savings" : "Put this into savings";
+  if ($("fromSavingsRow").hidden) $("fromSavings").checked = false;
+}
+$("allowType").addEventListener("change", () => {
+  $("fromSavings").checked = false;
+  showFromSavings();
+});
+$("fromSavings").onchange = () => {
+  if ($("fromSavings").checked && !$("allowFor").value.trim()) $("allowFor").value = "Savings";
+};
 
 $("addDebtBtn").onclick = () => openDebt(null);
 $("addAllowBtn").onclick = () => openPeriod(null);
@@ -1114,7 +1213,7 @@ $("allowToggle").onclick = () => {
   allowArchived = !allowArchived;
   render();
 };
-// ---- Budget: a monthly limit for each category, and the expenses counted against it ----
+// ---- Budget: one budget per month, each with its own categories, limits and expenses ----
 let budgetMonth = todayText().slice(0, 7); // the month shown, as YYYY-MM
 let editingCategory = null;
 let editingExpense = null;
@@ -1123,60 +1222,107 @@ const monthDate = (ym, by = 0) => new Date(Number(ym.slice(0, 4)), Number(ym.sli
 const monthName = (ym) => monthDate(ym).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 const shiftMonth = (ym, by) => { const d = monthDate(ym, by); return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
 const signed = (cents) => (cents < 0 ? "−" : "") + peso(Math.abs(cents) / 100);
+const previousBudget = (budgets, month) => budgets.filter((b) => b.month < month)
+  .sort((a, b) => a.month.localeCompare(b.month)).at(-1);
+
+const hasAllowance = () => data.allowance.some((p) => !p.archived);
+
+// The budget of a month inside a database that was just read
+function monthBudget(d, month) {
+  const budget = d.budgets.find((b) => b.month === month);
+  if (!budget) throw new Error("That budget changed. Reload the page.");
+  return budget;
+}
+
+// The allowance bank for one month: what was available (carried over plus received) and what was spent
+function allowanceFlow(month) {
+  const moves = data.allowance.filter((p) => !p.archived).flatMap((p) => p.transactions);
+  const before = moves.filter((m) => m.date.slice(0, 7) < month);
+  const during = moves.filter((m) => m.date.startsWith(month));
+  return {
+    available: moveTotal(before, "IN") - moveTotal(before, "OUT") + moveTotal(during, "IN"),
+    spent: moveTotal(during, "OUT"),
+  };
+}
 
 function renderBudget() {
-  const inMonth = data.expenses.filter((e) => e.date.startsWith(budgetMonth));
-  const counted = inMonth.filter((e) => !e.archived);
-  const spentIn = (name) => counted.filter((e) => e.category === name).reduce((sum, e) => sum + toCents(e.amount), 0);
-  const budgeted = data.budgets.reduce((sum, c) => sum + toCents(c.limit), 0);
-  const spent = counted.reduce((sum, e) => sum + toCents(e.amount), 0);
+  const budget = data.budgets.find((b) => b.month === budgetMonth);
   $("budgetMonth").textContent = monthName(budgetMonth);
+  $("budgetBody").hidden = !budget;
+  $("budgetEmpty").hidden = Boolean(budget);
+  $("budgetEmpty").textContent = "There is no budget for " + monthName(budgetMonth) + " yet. Press “+ New budget” to create one.";
+  $("deleteBudgetBtn").hidden = !budget;
+  if (!budget) return;
+
+  const month = budget.month;
+  const owner = (d) => monthBudget(d, month);
+  const counted = budget.expenses.filter((e) => !e.archived);
+  const spentIn = (name) => counted.filter((e) => e.category === name).reduce((sum, e) => sum + toCents(e.amount), 0);
+  // The allowance joins every month's budget by itself, as its own category
+  const bank = allowanceFlow(month);
+  const budgeted = budget.categories.reduce((sum, c) => sum + toCents(c.limit), 0) + bank.available;
+  const spent = counted.reduce((sum, e) => sum + toCents(e.amount), 0) + bank.spent;
   $("budgetTotal").textContent = peso(budgeted / 100);
   $("budgetSpent").textContent = peso(spent / 100);
   $("budgetLeft").textContent = signed(budgeted - spent);
   $("budgetLeft").className = spent > budgeted ? "negative" : "";
 
-  // One row per category; spending in a removed category still shows, without a budget
+  // limit is null for spending in a category that was removed from this budget
   $("categoryRows").replaceChildren();
-  const line = (name, category) => {
-    const used = spentIn(name);
-    const limit = category ? toCents(category.limit) : null;
-    const { row, cell } = addRow("categoryRows", [name + (category ? "" : " (no budget)"), peso(used / 100),
-      category ? peso(limit / 100) : "—", category ? signed(limit - used) : "—", ""]);
+  const line = (name, used, limit, buttons) => {
+    const { row, cell } = addRow("categoryRows", [name, peso(used / 100),
+      limit === null ? "—" : peso(limit / 100), limit === null ? "—" : signed(limit - used), ""]);
     wrapText(row.cells[0], "name-cell");
-    if (!category) return;
-    row.cells[3].className = used > limit ? "money-out" : "money-in";
-    const usage = make("div", "usage");
-    const bar = document.createElement("progress");
-    bar.max = limit;
-    bar.value = used;
-    bar.className = used > limit ? "over" : "";
-    usage.append(bar, make("small", "", Math.round((used / limit) * 100) + "%"));
-    row.cells[4].append(usage);
-    const key = JSON.stringify(category);
-    cell.append(actionButton("Edit", "small", () => openCategory(category)),
-      actionButton("Remove", "small delete", () => ask("Remove category?",
-        name + " will be removed from the budget. Its expenses are kept and show as having no budget.", "Remove", true,
-        changeItem("budgets", key, (list, i) => list.splice(i, 1)))));
+    if (limit !== null) {
+      row.cells[3].className = used > limit ? "money-out" : "money-in";
+      const usage = make("div", "usage");
+      const bar = document.createElement("progress");
+      bar.max = Math.max(limit, 1);
+      bar.value = used;
+      bar.className = used > limit ? "over" : "";
+      usage.append(bar, make("small", "", limit > 0 ? Math.round((used / limit) * 100) + "%" : "—"));
+      row.cells[4].append(usage);
+    }
+    cell.append(...buttons);
   };
-  [...data.budgets].reverse().forEach((c) => line(c.name, c)); // newest on top
-  const known = new Set(data.budgets.map((c) => c.name));
-  [...new Set(counted.map((e) => e.category))].filter((name) => !known.has(name)).forEach((name) => line(name, null));
+  if (bank.available !== 0 || bank.spent !== 0) {
+    line("Allowance", bank.spent, bank.available, [make("small", "muted", "Automatic")]);
+  }
+  [...budget.categories].reverse().forEach((c) => { // newest on top
+    const key = JSON.stringify(c);
+    line(c.name, spentIn(c.name), toCents(c.limit), [
+      actionButton("Edit", "small", () => openCategory(c)),
+      actionButton("Remove", "small delete", () => ask("Remove category?",
+        c.name + " will be removed from this month's budget. Its expenses are kept and show as having no budget.", "Remove", true,
+        changeItem("categories", key, (list, i) => list.splice(i, 1), owner)))]);
+  });
+  const known = new Set(budget.categories.map((c) => c.name));
+  [...new Set(counted.map((e) => e.category))].filter((name) => !known.has(name))
+    .forEach((name) => line(name + " (no budget)", spentIn(name), null, []));
 
-  listHeader(inMonth, expenseArchived, "expenseTitle", "Expenses", "expenseToggle", "addExpenseBtn");
-  $("addExpenseBtn").disabled = !data.budgets.length;
-  $("addExpenseBtn").title = data.budgets.length ? "" : "Add a category first";
+  listHeader(budget.expenses, expenseArchived, "expenseTitle", "Expenses", "expenseToggle", "addExpenseBtn");
+  const canAdd = budget.categories.length > 0 || hasAllowance();
+  $("addExpenseBtn").disabled = !canAdd;
+  $("addExpenseBtn").title = canAdd ? "" : "Add a category first";
   $("expenseRows").replaceChildren();
-  inMonth.filter((e) => Boolean(e.archived) === expenseArchived)
+  // Spending from the allowance is listed with the expenses; it is changed in the Allowance panel
+  const fromBank = expenseArchived ? [] : data.allowance.filter((p) => !p.archived).flatMap((p) => p.transactions)
+    .filter((m) => m.type === "OUT" && m.date.startsWith(month));
+  const items = [...budget.expenses.filter((e) => Boolean(e.archived) === expenseArchived)
     .reverse() // newest added on top
-    .forEach((e) => {
-      const { row, cell } = addRow("expenseRows", [showDate(e.date), e.category, "−" + peso(Number(e.amount)), e.note || ""]);
-      row.className = "out";
-      wrapText(row.cells[1], "name-cell");
-      wrapText(row.cells[3], "note-cell");
-      if (!e.archived) cell.append(actionButton("Edit", "small", () => openExpense(e)));
-      cell.append(...archiveButtons("expenses", e, "The " + peso(Number(e.amount)) + " expense for " + e.category));
-    });
+    .map((e) => ({ date: e.date, e })), ...fromBank.map((m) => ({ date: m.date, m }))];
+  if (fromBank.length) items.sort((a, b) => b.date.localeCompare(a.date)); // keeps the order of equal dates
+  items.forEach(({ e, m }) => {
+    const { row, cell } = addRow("expenseRows", e
+      ? [showDate(e.date), e.category, "−" + peso(Number(e.amount)), e.note || ""]
+      : [showDate(m.date), "Allowance", "−" + peso(Number(m.amount)), m.what + (m.note ? " · " + m.note : "")]);
+    row.className = "out";
+    wrapText(row.cells[1], "name-cell");
+    wrapText(row.cells[3], "note-cell");
+    if (!e) return cell.append(make("small", "muted", "In Allowance"));
+    if (!e.archived) cell.append(actionButton("Edit", "small", () => openExpense(e)));
+    cell.append(...archiveButtons("expenses", e, "The " + peso(Number(e.amount)) + " expense for " + e.category, owner));
+  });
 }
 
 $("monthPrev").onclick = () => { budgetMonth = shiftMonth(budgetMonth, -1); renderBudget(); };
@@ -1184,6 +1330,46 @@ $("monthNext").onclick = () => { budgetMonth = shiftMonth(budgetMonth, 1); rende
 $("expenseToggle").onclick = () => {
   expenseArchived = !expenseArchived;
   renderBudget();
+};
+
+// A new month copies the categories and limits of the budget before it, never its expenses.
+// After that the two budgets are separate: changing one never changes the other.
+function describeCopy() {
+  const from = previousBudget(data.budgets, $("newBudgetMonth").value);
+  $("newBudgetCopy").textContent = from
+    ? "Copies the categories and limits from " + monthName(from.month) + ". Expenses are not copied."
+    : "No earlier budget to copy, so it starts empty.";
+}
+$("newBudgetMonth").addEventListener("input", describeCopy);
+
+function openNewBudget() {
+  const latest = data.budgets.map((b) => b.month).sort().at(-1);
+  const shownHasBudget = data.budgets.some((b) => b.month === budgetMonth);
+  $("newBudgetMonth").value = shownHasBudget ? shiftMonth(latest, 1) : budgetMonth;
+  $("newBudgetError").textContent = "";
+  describeCopy();
+  $("newBudgetDialog").showModal();
+}
+
+$("newBudgetForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const month = $("newBudgetMonth").value;
+  const change = (d) => {
+    if (d.budgets.some((b) => b.month === month)) throw new Error("There is already a budget for that month.");
+    const from = previousBudget(d.budgets, month);
+    d.budgets.push({ month, categories: from ? from.categories.map((c) => ({ ...c })) : [], expenses: [] });
+  };
+  if (await save(change)) {
+    budgetMonth = month;
+    $("newBudgetDialog").close();
+    renderBudget();
+  } else $("newBudgetError").textContent = $("status").textContent;
+};
+
+$("deleteBudgetBtn").onclick = () => {
+  const month = budgetMonth;
+  ask("Delete this budget?", "The budget for " + monthName(month) + ", with its categories and expenses, will be deleted. This cannot be undone.",
+    "Delete", true, (d) => d.budgets.splice(d.budgets.indexOf(monthBudget(d, month)), 1));
 };
 
 function openCategory(category) {
@@ -1198,15 +1384,22 @@ function openCategory(category) {
 
 $("categoryForm").onsubmit = async (event) => {
   event.preventDefault();
+  const month = budgetMonth;
   const fields = { name: $("categoryName").value.trim(), limit: Number($("categoryLimit").value) };
   const old = editingCategory ? JSON.parse(editingCategory) : null;
   const change = (d) => {
-    if (d.budgets.some((c) => c.name.toLowerCase() === fields.name.toLowerCase() && (!old || c.name !== old.name))) {
+    const budget = monthBudget(d, month);
+    const same = (name) => name.toLowerCase() === fields.name.toLowerCase();
+    if (same("Allowance")) throw new Error("The allowance is added to the budget automatically.");
+    if (budget.categories.some((c) => same(c.name) && (!old || c.name !== old.name))) {
       throw new Error("There is already a category with that name.");
     }
-    if (!old) return d.budgets.push(fields);
-    changeItem("budgets", editingCategory, (list, i) => (list[i] = fields))(d);
-    d.expenses.forEach((e) => { if (e.category === old.name) e.category = fields.name; }); // keep them together
+    if (!old) {
+      budget.categories.push(fields);
+      return;
+    }
+    changeItem("categories", editingCategory, (list, i) => (list[i] = fields), () => budget)(d);
+    budget.expenses.forEach((e) => { if (e.category === old.name) e.category = fields.name; }); // keep them together
   };
   if (await save(change)) $("categoryDialog").close();
   else $("categoryError").textContent = $("status").textContent;
@@ -1216,8 +1409,10 @@ function openExpense(expense) {
   editingExpense = expense ? JSON.stringify(expense) : null;
   $("expenseFormTitle").textContent = expense ? "Edit expense" : "Add expense";
   $("expenseSubmit").textContent = expense ? "Save changes" : "Add";
-  const names = data.budgets.map((c) => c.name);
+  const budget = data.budgets.find((b) => b.month === budgetMonth);
+  const names = budget.categories.map((c) => c.name);
   if (expense && !names.includes(expense.category)) names.push(expense.category);
+  if (!expense && hasAllowance()) names.push("Allowance"); // taken from the allowance bank
   $("expenseCategory").replaceChildren(...names.sort((a, b) => a.localeCompare(b)).map((n) => new Option(n, n)));
   if (expense) $("expenseCategory").value = expense.category;
   // Dates stay inside the month shown, so the new expense appears right here
@@ -1235,17 +1430,25 @@ function openExpense(expense) {
 
 $("expenseForm").onsubmit = async (event) => {
   event.preventDefault();
+  const month = budgetMonth;
   const expense = {
     date: $("expenseDate").value, category: $("expenseCategory").value,
     amount: Number($("expenseAmount").value), note: $("expenseNote").value.trim(),
   };
+  const owner = (d) => monthBudget(d, month);
+  // An expense in the Allowance category is spending from the bank, so it is recorded there
   const change = editingExpense
-    ? changeItem("expenses", editingExpense, (list, i) => (list[i] = expense))
-    : (d) => d.expenses.push(expense);
+    ? changeItem("expenses", editingExpense, (list, i) => (list[i] = expense), owner)
+    : expense.category === "Allowance"
+      ? (d) => transferPeriod(d, expense.date).transactions.push(
+          { date: expense.date, type: "OUT", amount: expense.amount, what: expense.note || "Expense", note: "" })
+      : (d) => owner(d).expenses.push(expense);
   if (await save(change)) $("expenseDialog").close();
   else $("expenseError").textContent = $("status").textContent;
 };
 
+$("newBudgetBtn").onclick = openNewBudget;
+$("newBudgetClose").onclick = () => $("newBudgetDialog").close();
 $("addCategoryBtn").onclick = () => openCategory(null);
 $("addExpenseBtn").onclick = () => openExpense(null);
 $("categoryClose").onclick = () => $("categoryDialog").close();

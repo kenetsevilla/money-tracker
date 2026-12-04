@@ -325,30 +325,35 @@
   ],
   "budgets": [
     {
-      "name": "Game",
-      "limit": 10000
-    }
-  ],
-  "expenses": [
-    {
-      "date": "2026-12-05",
-      "category": "Home",
-      "amount": 500,
-      "note": "",
-      "archived": true
-    },
-    {
-      "date": "2026-12-05",
-      "category": "Game",
-      "amount": 1599,
-      "note": "Monthly ticket"
-    },
-    {
-      "date": "2026-12-05",
-      "category": "Game",
-      "amount": 9999,
-      "note": "",
-      "archived": true
+      "month": "2026-12",
+      "categories": [
+        {
+          "name": "Game",
+          "limit": 10000
+        }
+      ],
+      "expenses": [
+        {
+          "date": "2026-12-05",
+          "category": "Home",
+          "amount": 500,
+          "note": "",
+          "archived": true
+        },
+        {
+          "date": "2026-12-05",
+          "category": "Game",
+          "amount": 1599,
+          "note": "Monthly ticket"
+        },
+        {
+          "date": "2026-12-05",
+          "category": "Game",
+          "amount": 9999,
+          "note": "",
+          "archived": true
+        }
+      ]
     }
   ]
 }
