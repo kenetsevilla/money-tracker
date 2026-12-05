@@ -6,6 +6,9 @@
 //                     "payments": [{ "date", "amount", "note" }] }],
 //     "allowance": [{ "start", "end", "note",
 //                     "transactions": [{ "date", "type": "IN" | "OUT", "amount", "what", "note" }] }],
+//     "bills":     [{ "name", "amount", "due", "repeat": "none" | "weekly" | "monthly" | "yearly", "note",
+//                     "paid": true once a bill that does not repeat is paid,
+//                     "payments": [{ "date", "amount", "note", "for" (the due date it paid), "added" }] }],
 //     "budgets":   [{ "month": "YYYY-MM",
 //                     "categories": [{ "name", "limit" }],
 //                     "expenses":   [{ "date", "category", "amount", "note" }] }]
@@ -25,6 +28,7 @@ let showArchived = false;
 let debtArchived = false;
 let allowArchived = false;
 let expenseArchived = false;
+let billsArchived = false;
 let editing = null; // the entry being edited, or null when adding
 
 const $ = (id) => document.getElementById(id);
@@ -102,7 +106,10 @@ function parse(text) {
   const budgets = check(db.budgets, "budgets", (b) => /^\d{4}-\d{2}$/.test(b.month) &&
     Array.isArray(b.categories) && b.categories.every((c) => c && typeof c.name === "string" && c.name.trim() !== "" && money(c.limit)) &&
     Array.isArray(b.expenses) && b.expenses.every(isExpense));
-  return { goal: Number(db.goal), goalNote: String(db.goalNote || ""), entries, debts, allowance, budgets };
+  const bills = check(db.bills, "bills", (b) => typeof b.name === "string" && b.name.trim() !== "" && money(b.amount) &&
+    typeof b.due === "string" && Object.hasOwn(REPEATS, b.repeat) && Array.isArray(b.payments) &&
+    b.payments.every((p) => p && money(p.amount) && typeof p.date === "string" && typeof p.for === "string"));
+  return { goal: Number(db.goal), goalNote: String(db.goalNote || ""), entries, debts, allowance, budgets, bills };
 }
 
 function serialize(d) {
@@ -150,7 +157,7 @@ function showCurrent(name) {
 // Show the main view
 function showLoaded() {
   loaded = true;
-  showArchived = debtArchived = allowArchived = false;
+  showArchived = debtArchived = allowArchived = expenseArchived = billsArchived = false;
   render();
   $("gearBtn").hidden = false;
   showCurrent(serverMode ? serverName : fileHandle ? fileHandle.name : openName || "savings_db.json");
@@ -268,6 +275,7 @@ function render() {
   renderDebts();
   renderAllowance();
   renderBudget();
+  renderBills();
   $("balance").textContent = peso(balance);
   $("progress").value = data.goal ? Math.max(0, Math.min(100, (balance / data.goal) * 100)) : 0;
   $("goalText").textContent = !data.goal ? "No goal set yet."
@@ -548,7 +556,7 @@ $("settingsClose").onclick = () => $("settingsDialog").close();
 $("resetBtn").onclick = () => {
   $("settingsDialog").close();
   const name = serverName || (fileHandle && fileHandle.name) || "savings_db.json";
-  ask("Reset database?", "All savings, debts, allowance and budget in " + name + " will be erased. This cannot be undone.",
+  ask("Reset database?", "All savings, debts, allowance, budget and bills in " + name + " will be erased. This cannot be undone.",
     "Reset", true, (d) => {
       d.goal = 0;
       d.goalNote = "";
@@ -556,6 +564,7 @@ $("resetBtn").onclick = () => {
       d.debts = [];
       d.allowance = [];
       d.budgets = [];
+      d.bills = [];
     });
 };
 $("cancelBtn").onclick = () => $("confirmDialog").close();
@@ -802,10 +811,16 @@ styleSelect($("type"), "Type");
 styleSelect($("dateFormat"), "Date display");
 
 // ---- Sidebar ----
-const VIEWS = { savings: "Savings Tracker", allowance: "Allowance Tracker", budget: "Budget Tracker", debt: "Debt Tracker" };
+const VIEWS = { savings: "Savings Tracker", budget: "Budget Tracker", allowance: "Allowance Tracker", bills: "Bills Tracker", debt: "Debt Tracker" };
+let currentView = null;
 
 function showView(name) {
   if (!Object.hasOwn(VIEWS, name)) name = "savings";
+  if (name !== currentView) { // leaving a panel brings it back to its main list, not its archive
+    showArchived = debtArchived = allowArchived = expenseArchived = billsArchived = false;
+    if (loaded) render();
+  }
+  currentView = name;
   for (const key of Object.keys(VIEWS)) $("view-" + key).hidden = key !== name;
   $("viewTitle").textContent = VIEWS[name];
   document.querySelectorAll(".sidebar button").forEach((b) =>
@@ -1037,7 +1052,7 @@ function periodBox(p, expanded = false) {
     make("small", "muted", (carry ? "Carried over " + signed(carry) + " · " : "") +
       "Received " + peso(received / 100) + " · Spent " + peso(spent / 100)));
 
-  if (!p.archived) {
+  if (expanded && !p.archived) { // Receive and Spend live in the big view
     const buttons = make("div", "period-buttons");
     buttons.append(actionButton("Receive", "", () => openMove(p, "IN")),
       actionButton("Spend", "", () => openMove(p, "OUT")));
@@ -1295,7 +1310,7 @@ function renderBudget() {
   if (bank.available !== 0 || bank.spent !== 0) {
     line("Allowance", bank.spent, bank.available, [make("small", "muted", "Automatic")]);
   }
-  [...budget.categories].reverse().forEach((c) => { // newest on top
+  budget.categories.forEach((c) => { // the order they were added in
     const key = JSON.stringify(c);
     line(c.name, spentIn(c.name), toCents(c.limit), [
       actionButton("Edit", "small", () => openCategory(c)),
@@ -1461,6 +1476,131 @@ $("addExpenseBtn").onclick = () => openExpense(null);
 $("categoryClose").onclick = () => $("categoryDialog").close();
 $("expenseClose").onclick = () => $("expenseDialog").close();
 styleSelect($("expenseCategory"), "Category");
+
+// ---- Bills: things you pay again and again (or once), each with its next due date ----
+const REPEATS = { none: "Once", weekly: "Weekly", monthly: "Monthly", yearly: "Yearly" };
+let editingBill = null;
+let payingBill = null;
+
+const dateText = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+
+// The due date after the one that was just paid. A shorter month ends on its last day.
+function nextDue(date, repeat) {
+  const [y, m, day] = date.split("-").map(Number);
+  if (repeat === "weekly") return dateText(new Date(y, m - 1, day + 7));
+  const first = new Date(y, m - 1 + (repeat === "yearly" ? 12 : 1), 1);
+  return dateText(new Date(first.getFullYear(), first.getMonth(), Math.min(day, new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate())));
+}
+
+function renderBills() {
+  const today = todayText();
+  const active = data.bills.filter((b) => !b.archived);
+  const unpaid = active.filter((b) => !b.paid);
+  const sum = (list) => peso(list.reduce((total, b) => total + toCents(b.amount), 0) / 100);
+  const overdue = unpaid.filter((b) => b.due < today);
+  $("billsOverdue").textContent = sum(overdue);
+  $("billsOverdue").className = overdue.length ? "negative" : "";
+  $("billsSoon").textContent = sum(unpaid.filter((b) => b.due >= today && b.due.startsWith(today.slice(0, 7))));
+  $("billsPaid").textContent = sum(active.flatMap((b) => b.payments).filter((p) => p.date.startsWith(today.slice(0, 7))));
+
+  listHeader(data.bills, billsArchived, "billsTitle", "Bills", "billsToggle", "addBillBtn");
+  $("billHistory").hidden = billsArchived;
+  $("billRows").replaceChildren();
+  data.bills.filter((b) => Boolean(b.archived) === billsArchived)
+    .sort((a, b) => Number(Boolean(a.paid)) - Number(Boolean(b.paid)) || a.due.localeCompare(b.due)) // soonest due first
+    .forEach((b) => {
+      const late = !b.paid && b.due < today;
+      const { row, cell } = addRow("billRows", [showDate(b.due) + (late ? " (overdue)" : ""), b.name,
+        "−" + peso(Number(b.amount)), REPEATS[b.repeat], b.note || ""]);
+      row.className = late ? "out overdue" : "out";
+      wrapText(row.cells[1], "name-cell");
+      wrapText(row.cells[4], "note-cell");
+      if (!b.archived) {
+        if (b.paid) cell.append(make("small", "paid-tag", "Paid"));
+        else cell.append(actionButton("Pay", "small", () => openBillPay(b)), actionButton("Edit", "small", () => openBill(b)));
+      }
+      cell.append(...archiveButtons("bills", b, "The bill " + b.name + " (" + peso(Number(b.amount)) + ")"));
+    });
+
+  // Everything paid so far, newest on top. Only a bill's latest payment can be undone.
+  $("billPaidRows").replaceChildren();
+  active.flatMap((b) => b.payments.map((p, i) => ({ b, p, latest: i === b.payments.length - 1 })))
+    .sort((x, y) => (y.p.added || 0) - (x.p.added || 0))
+    .forEach(({ b, p, latest }) => {
+      const { row, cell } = addRow("billPaidRows", [showDate(p.date), b.name, "−" + peso(Number(p.amount)), p.note || ""]);
+      row.className = "out";
+      wrapText(row.cells[1], "name-cell");
+      wrapText(row.cells[3], "note-cell");
+      if (latest) {
+        cell.append(actionButton("Undo", "small delete", () => ask("Undo payment?",
+          "The payment of " + peso(Number(p.amount)) + " for " + b.name + " will be removed, and the bill is due again on " + showDate(p.for) + ".",
+          "Undo", true, changeItem("bills", JSON.stringify(b), (list, i) => {
+            list[i].due = list[i].payments.pop().for;
+            delete list[i].paid;
+          }))));
+      }
+    });
+}
+
+function openBill(bill) {
+  editingBill = bill ? JSON.stringify(bill) : null;
+  $("billFormTitle").textContent = bill ? "Edit bill" : "Add bill";
+  $("billSubmit").textContent = bill ? "Save changes" : "Add";
+  $("billName").value = bill ? bill.name : "";
+  $("billAmount").value = bill ? bill.amount : "";
+  $("billDue").value = bill ? bill.due : todayText();
+  $("billRepeat").value = bill ? bill.repeat : "monthly";
+  $("billNote").value = bill ? bill.note || "" : "";
+  $("billError").textContent = "";
+  $("billDialog").showModal();
+}
+
+$("billForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const fields = {
+    name: $("billName").value.trim(), amount: Number($("billAmount").value), due: $("billDue").value,
+    repeat: $("billRepeat").value, note: $("billNote").value.trim(),
+  };
+  const change = editingBill
+    ? changeItem("bills", editingBill, (list, i) => (list[i] = { ...list[i], ...fields }))
+    : (d) => d.bills.push({ ...fields, payments: [] });
+  if (await save(change)) $("billDialog").close();
+  else $("billError").textContent = $("status").textContent;
+};
+
+function openBillPay(bill) {
+  payingBill = JSON.stringify(bill);
+  $("billPayInfo").textContent = bill.name + ", due " + showDate(bill.due) + (bill.repeat === "none" ? "." : ". It then moves to the next due date.");
+  $("billPayDate").value = todayText();
+  $("billPayAmount").value = bill.amount;
+  $("billPayNote").value = "";
+  $("billPayError").textContent = "";
+  $("billPayDialog").showModal();
+}
+
+$("billPayForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const payment = {
+    date: $("billPayDate").value, amount: Number($("billPayAmount").value), note: $("billPayNote").value.trim(), added: Date.now(),
+  };
+  const change = changeItem("bills", payingBill, (list, i) => {
+    const bill = list[i];
+    bill.payments.push({ ...payment, for: bill.due });
+    if (bill.repeat === "none") bill.paid = true;
+    else bill.due = nextDue(bill.due, bill.repeat);
+  });
+  if (await save(change)) $("billPayDialog").close();
+  else $("billPayError").textContent = $("status").textContent;
+};
+
+$("billsToggle").onclick = () => {
+  billsArchived = !billsArchived;
+  renderBills();
+};
+$("addBillBtn").onclick = () => openBill(null);
+$("billClose").onclick = () => $("billDialog").close();
+$("billPayClose").onclick = () => $("billPayDialog").close();
+styleSelect($("billRepeat"), "Repeat");
 
 styleSelect($("debtType"), "Debt type");
 styleSelect($("allowType"), "Type");

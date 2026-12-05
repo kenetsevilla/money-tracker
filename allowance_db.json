@@ -355,5 +355,15 @@
         }
       ]
     }
+  ],
+  "bills": [
+    {
+      "name": "Discord Nitro",
+      "amount": 264,
+      "due": "2026-12-05",
+      "repeat": "monthly",
+      "note": "",
+      "payments": []
+    }
   ]
 }
