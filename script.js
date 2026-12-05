@@ -1463,7 +1463,7 @@ function renderBudget() {
     .forEach((name) => line(name + " (no budget)", spentIn(name), null, []));
 
   listHeader(budget.expenses, expenseArchived, "expenseTitle", "Expenses", "expenseToggle", "addExpenseBtn");
-  const canAdd = budget.categories.length > 0 || (linked && hasAllowance());
+  const canAdd = budget.categories.length > 0; // the allowance is only shown here, never changed
   $("addExpenseBtn").disabled = !canAdd;
   $("addExpenseBtn").title = canAdd ? "" : "Add a category first";
   $("expenseRows").replaceChildren();
@@ -1564,9 +1564,7 @@ function openExpense(expense) {
   const budget = data.budgets.find((b) => b.month === budgetMonth);
   const names = budget.categories.map((c) => c.name);
   if (expense && !names.includes(expense.category)) names.push(expense.category);
-  names.sort((a, b) => a.localeCompare(b));
-  if (!expense && budget.allowanceLinked && hasAllowance()) names.push("Allowance"); // taken from the allowance bank, never the first pick
-  $("expenseCategory").replaceChildren(...names.map((n) => new Option(n, n)));
+  $("expenseCategory").replaceChildren(...names.sort((a, b) => a.localeCompare(b)).map((n) => new Option(n, n)));
   if (expense) $("expenseCategory").value = expense.category;
   // Dates stay inside the month shown, so the new expense appears right here
   const first = budgetMonth + "-01";
@@ -1580,19 +1578,6 @@ function openExpense(expense) {
   $("expenseError").textContent = "";
   $("expenseDialog").showModal();
 }
-
-// Choosing Allowance swaps this form for the allowance's own Spend form, keeping what was already typed
-$("expenseCategory").addEventListener("change", () => {
-  if ($("expenseCategory").value !== "Allowance" || editingExpense !== null) return;
-  const { value: date } = $("expenseDate");
-  const amount = $("expenseAmount").value;
-  const note = $("expenseNote").value;
-  $("expenseDialog").close();
-  openMove(transferPeriod(data, date), "OUT");
-  $("allowDate").value = date;
-  $("allowAmount").value = amount;
-  $("allowNote").value = note;
-});
 
 $("expenseForm").onsubmit = async (event) => {
   event.preventDefault();
