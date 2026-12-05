@@ -53,6 +53,21 @@
       "where": "Allowance",
       "note": "",
       "archived": true
+    },
+    {
+      "date": "2026-12-05",
+      "type": "OUT",
+      "amount": 250,
+      "where": "Test",
+      "note": ""
+    },
+    {
+      "date": "2026-12-05",
+      "type": "OUT",
+      "amount": 999,
+      "where": "Electricity",
+      "note": "zap zap",
+      "billPay": "mxa9vl1iw9qc35"
     }
   ],
   "debts": [
@@ -344,10 +359,19 @@
     {
       "name": "Electricity",
       "amount": 999,
-      "due": "2026-12-05",
+      "due": "2027-01-05",
       "repeat": "monthly",
       "note": "zap zap",
-      "payments": []
+      "payments": [
+        {
+          "date": "2026-12-05",
+          "amount": 999,
+          "note": "zap zap",
+          "added": 1796466679103,
+          "for": "2026-12-05",
+          "entry": "mxa9vl1iw9qc35"
+        }
+      ]
     }
   ]
 }

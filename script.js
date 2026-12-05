@@ -1,7 +1,7 @@
 // Database format (any .json file the app opens or creates):
 //   {
 //     "goal": 30000, "goalNote": "Laptop",
-//     "entries":   [{ "date", "type": "IN" | "OUT", "amount", "where", "note" }],
+//     "entries":   [{ "date", "type": "IN" | "OUT", "amount", "where", "note", "billPay" (set when a bill was paid from savings) }],
 //     "debts":     [{ "type": "OWE" | "OWED", "person", "amount", "date", "due", "note",
 //                     "payments": [{ "date", "amount", "note" }] }],
 //     "allowance": [{ "start", "end", "note",
@@ -10,7 +10,7 @@
 //                     "paid": true once a bill that does not repeat is paid,
 //                     "payments": [{ "date", "amount", "note", "for" (the due date it paid), "added" }] }],
 //     "budgets":   [{ "month": "YYYY-MM", "allowanceLinked": true once the allowance is added to this month,
-//                     "categories": [{ "name", "limit" }],
+//                     "categories": [{ "name", "limit", "note" }],
 //                     "expenses":   [{ "date", "category", "amount", "note" }] }]
 //   }
 // A savings entry to "Allowance" and its record in an allowance period share the same "link".
@@ -77,6 +77,7 @@ function parse(text) {
     const entry = { date: e.date, type: e.type, amount: Number(e.amount), where: String(e.where || ""), note: String(e.note || "") };
     if (e.archived === true) entry.archived = true;
     if (typeof e.link === "string") entry.link = e.link;
+    if (typeof e.billPay === "string") entry.billPay = e.billPay; // ties it to the bill payment that made it
     return entry;
   });
   // A new database has no debts or allowance yet
@@ -611,12 +612,16 @@ function openEntry(entry) {
   $("where").value = entry ? entry.where : "";
   $("note").value = entry ? entry.note : "";
   $("formError").textContent = "";
-  $("toAllowance").checked = $("where").value.trim().toLowerCase() === "allowance";
+  const toAllowance = $("where").value.trim().toLowerCase() === "allowance";
+  $("toAllowance").checked = toAllowance;
+  setLocked($("where"), toAllowance, toAllowance ? "Allowance" : undefined);
   closePlaces();
   showTransferHint();
   $("entryDialog").showModal();
 }
 function showTransferHint() {
+  // A deposit into savings is taken from the allowance; a withdrawal is put into it
+  $("toAllowanceText").textContent = $("type").value === "IN" ? "Take this from allowance" : "Put this into allowance";
   $("transferHint").hidden = !isTransfer({ where: $("where").value });
   $("transferHint").textContent = $("type").value === "OUT"
     ? "This will also be added to your allowance."
@@ -624,12 +629,16 @@ function showTransferHint() {
 }
 $("where").addEventListener("input", showTransferHint);
 $("whereList").addEventListener("click", showTransferHint); // a place picked from the list
-// The box and the text stay together: ticking types "Allowance", unticking clears it, and typing something else unticks it
-const syncAllowanceBox = () => { $("toAllowance").checked = $("where").value.trim().toLowerCase() === "allowance"; };
-$("where").addEventListener("input", syncAllowanceBox);
-$("where").addEventListener("change", syncAllowanceBox);
+// Ticking a box types its word and dims the box so it cannot be used; unticking clears it and brings it back
+function setLocked(input, locked, text) {
+  const combo = input.closest(".combo");
+  if (text !== undefined) input.value = text; // left alone when no text is given
+  input.disabled = locked;
+  combo.classList.toggle("locked", locked);
+  combo.querySelectorAll("button").forEach((b) => { b.disabled = locked; });
+}
 $("toAllowance").onchange = () => {
-  $("where").value = $("toAllowance").checked ? "Allowance" : "";
+  setLocked($("where"), $("toAllowance").checked, $("toAllowance").checked ? "Allowance" : "");
   closePlaces();
   showTransferHint();
 };
@@ -651,8 +660,7 @@ function placeBox(input, toggle, list, places) {
   function pickPlace(place) {
     input.value = place;
     close();
-    input.dispatchEvent(new Event("change")); // tells checkboxes that follow this text that it changed
-  }
+    }
 
   // filter is empty when opening, so every saved place shows
   function open(filter = "") {
@@ -1256,6 +1264,7 @@ function openMove(period, type, index) {
   $("allowNote").value = move ? move.note || "" : "";
   $("allowError").textContent = "";
   $("fromSavings").checked = false;
+  setLocked($("allowFor"), false, move ? move.what : "");
   showFromSavings();
   closeAllowPlaces();
   $("allowDialog").showModal();
@@ -1288,17 +1297,14 @@ function showFromSavings() {
   if ($("fromSavingsRow").hidden) $("fromSavings").checked = false;
 }
 $("allowType").addEventListener("change", () => {
+  if ($("fromSavings").checked) setLocked($("allowFor"), false);
   $("fromSavings").checked = false;
   showFromSavings();
 });
-// Ticking types "Savings", unticking clears it, and typing or picking something else unticks the box
 $("fromSavings").onchange = () => {
-  $("allowFor").value = $("fromSavings").checked ? "Savings" : "";
+  setLocked($("allowFor"), $("fromSavings").checked, $("fromSavings").checked ? "Savings" : "");
   closeAllowPlaces();
 };
-const uncheckFromSavings = () => { $("fromSavings").checked = false; };
-$("allowFor").addEventListener("input", uncheckFromSavings);
-$("allowFor").addEventListener("change", uncheckFromSavings);
 
 $("addDebtBtn").onclick = () => openDebt(null);
 $("addAllowBtn").onclick = () => openPeriod(null);
@@ -1368,10 +1374,11 @@ function renderBudget() {
 
   // limit is null for spending in a category that was removed from this budget
   $("categoryRows").replaceChildren();
-  const line = (name, used, limit, buttons) => {
+  const line = (name, used, limit, buttons, note = "") => {
     const { row, cell } = addRow("categoryRows", [name, peso(used / 100),
-      limit === null ? "—" : peso(limit / 100), limit === null ? "—" : signed(limit - used), ""]);
+      limit === null ? "—" : peso(limit / 100), limit === null ? "—" : signed(limit - used), "", note]);
     wrapText(row.cells[0], "name-cell");
+    wrapText(row.cells[5], "note-cell");
     if (limit !== null) {
       row.cells[3].className = used > limit ? "money-out" : "money-in";
       const usage = make("div", "usage");
@@ -1398,7 +1405,7 @@ function renderBudget() {
       actionButton("Edit", "small", () => openCategory(c)),
       actionButton("Remove", "small delete", () => ask("Remove category?",
         c.name + " will be removed from this month's budget. Its expenses are kept and show as having no budget.", "Remove", true,
-        changeItem("categories", key, (list, i) => list.splice(i, 1), owner)))]);
+        changeItem("categories", key, (list, i) => list.splice(i, 1), owner)))], c.note || "");
   });
   const known = new Set(budget.categories.map((c) => c.name));
   [...new Set(counted.map((e) => e.category))].filter((name) => !known.has(name))
@@ -1471,6 +1478,7 @@ function openCategory(category) {
   $("categorySubmit").textContent = category ? "Save changes" : "Add";
   $("categoryName").value = category ? category.name : "";
   $("categoryLimit").value = category ? category.limit : "";
+  $("categoryNote").value = category ? category.note || "" : "";
   $("categoryError").textContent = "";
   $("categoryDialog").showModal();
 }
@@ -1478,7 +1486,7 @@ function openCategory(category) {
 $("categoryForm").onsubmit = async (event) => {
   event.preventDefault();
   const month = budgetMonth;
-  const fields = { name: $("categoryName").value.trim(), limit: Number($("categoryLimit").value) };
+  const fields = { name: $("categoryName").value.trim(), limit: Number($("categoryLimit").value), note: $("categoryNote").value.trim() };
   const old = editingCategory ? JSON.parse(editingCategory) : null;
   const change = (d) => {
     const budget = monthBudget(d, month);
@@ -1603,10 +1611,10 @@ function renderBills() {
   active.flatMap((b) => b.payments.map((p, i) => ({ b, p, latest: i === b.payments.length - 1 })))
     .sort((x, y) => (y.p.added || 0) - (x.p.added || 0))
     .forEach(({ b, p, latest }) => {
-      const { row, cell } = addRow("billPaidRows", [showDate(p.date), b.name, peso(Number(p.amount)), p.note || ""]);
+      const { row, cell } = addRow("billPaidRows", [showDate(p.date), b.name, peso(Number(p.amount)), p.entry ? "Savings" : "Other", p.note || ""]);
       row.cells[2].className = "debt-paid";
       wrapText(row.cells[1], "name-cell");
-      wrapText(row.cells[3], "note-cell");
+      wrapText(row.cells[4], "note-cell");
       if (latest) {
         cell.append(actionButton("Undo", "small delete", () => ask("Undo payment?",
           "The payment of " + peso(Number(p.amount)) + " for " + b.name + " will be removed" +

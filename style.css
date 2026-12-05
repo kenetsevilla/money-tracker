@@ -254,6 +254,8 @@ tr.overdue td:first-child { color: var(--red); font-weight: 700; }
 .month-actions { display: flex; gap: 8px; margin-left: auto; }
 #deleteBudgetBtn { color: var(--red); border-color: #6b2b45; }
 .check { display: flex; align-items: center; gap: 8px; }
+.combo { transition: opacity 0.4s ease; }
+.combo.locked { opacity: 0.4; pointer-events: none; }
 input[type="checkbox"] { width: 18px; height: 18px; padding: 0; accent-color: var(--accent); }
 #budgetEmpty { color: var(--muted); }
 .stat strong.negative { color: var(--red); }
