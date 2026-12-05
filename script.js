@@ -969,7 +969,7 @@ function renderDebts() {
         paid ? showDate(d.date) : d.due ? showDate(d.due) + (overdue ? " (overdue)" : "") : "No due date",
         d.type === "OWE" ? "I owe" : "Owes me", d.person,
         peso(Number(d.amount)), ...(paid ? [] : [left > 0 ? (d.type === "OWE" ? "−" : "+") + peso(left / 100) : "Paid"]), d.note || ""]);
-      row.cells[3].className = left > 0 ? "debt-amount unpaid" : "debt-amount";
+      row.cells[3].className = "debt-amount";
       wrapText(row.cells[2], "name-cell");
       wrapText(row.cells[paid ? 4 : 5], "note-cell");
       if (!paid) row.cells[4].className = left <= 0 ? "debt-paid" : d.type === "OWE" ? "debt-left" : "debt-coming";
@@ -1650,7 +1650,7 @@ function renderBills() {
       const { row, cell } = addRow("billRows", [b.due ? showDate(b.due) + (late ? " (overdue)" : "") : "No due date", b.name,
         b.paid ? "Paid" : peso(Number(b.amount)), REPEATS[b.repeat], b.note || ""]);
       row.className = late ? "overdue" : "";
-      row.cells[2].className = b.paid ? "debt-paid" : "debt-amount unpaid"; // bold white
+      row.cells[2].className = b.paid ? "debt-paid" : "debt-amount";
       wrapText(row.cells[1], "name-cell");
       wrapText(row.cells[4], "note-cell");
       if (!b.archived) {
