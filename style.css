@@ -220,6 +220,9 @@ tr.overdue td:first-child { color: var(--red); font-weight: 700; }
 .ended { position: absolute; top: 0; right: 18px; transform: translateY(-50%); width: 176px; height: 28px; display: flex; align-items: center; justify-content: center; white-space: nowrap; font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #c4a6ff; background: #000; border: 1px solid #8b5cf6; border-radius: 99px; }
 .period-head { display: flex; align-items: baseline; gap: 8px; }
 .period-left { font-size: 1.8rem; }
+.period-foot { display: flex; align-items: center; gap: 10px; }
+.period-foot .period-totals { flex: 1; min-width: 0; }
+.period-foot .period-actions { flex: none; }
 .period-totals { display: flex; background: #000; border: 1px solid var(--line); border-radius: 10px; font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
 .period-totals span { flex: 1; padding: 8px 10px; text-align: center; min-width: 0; overflow: hidden; }
 .period-totals span + span { border-left: 1px solid var(--line); }

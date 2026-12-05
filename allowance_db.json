@@ -67,7 +67,31 @@
       "amount": 999,
       "where": "Electricity",
       "note": "zap zap",
-      "billPay": "mxa9vl1iw9qc35"
+      "archived": true
+    },
+    {
+      "date": "2026-12-05",
+      "type": "OUT",
+      "amount": 999,
+      "where": "Electricity",
+      "note": "zap zap",
+      "archived": true
+    },
+    {
+      "date": "2026-12-05",
+      "type": "OUT",
+      "amount": 999,
+      "where": "Electricity",
+      "note": "zap zap",
+      "billPay": "mxaa6itod09as7"
+    },
+    {
+      "date": "2026-12-05",
+      "type": "OUT",
+      "amount": 555,
+      "where": "Allowance",
+      "note": "",
+      "archived": true
     }
   ],
   "debts": [
@@ -345,7 +369,8 @@
           "added": 1796450673188,
           "archived": true
         }
-      ]
+      ],
+      "allowanceLinked": true
     }
   ],
   "bills": [
@@ -368,9 +393,10 @@
           "date": "2026-12-05",
           "amount": 999,
           "note": "zap zap",
-          "added": 1796466679103,
+          "added": 1796467189447,
+          "via": "Savings",
           "for": "2026-12-05",
-          "entry": "mxa9vl1iw9qc35"
+          "entry": "mxaa6itod09as7"
         }
       ]
     }

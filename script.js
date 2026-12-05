@@ -1099,7 +1099,8 @@ function periodBox(p, expanded = false) {
     const amount = make("b", m.type === "IN" ? "money-in" : "money-out",
       (m.type === "IN" ? "+" : "−") + peso(Number(m.amount)));
     item.append(info, amount);
-    if (m.transfer) { // moved between periods: undoing it from either side removes both and brings the old period back
+    if (!expanded) { // records are changed inside View, not on the container
+    } else if (m.transfer) { // moved between periods: undoing it from either side removes both and brings the old period back
       item.append(actionButton("✕", "small delete", () => ask("Undo transfer?",
         "Both sides of this transfer are removed and the earlier period returns to the list.", "Undo", true,
         (d) => d.allowance.forEach((x) => {
@@ -1145,7 +1146,11 @@ function periodBox(p, expanded = false) {
   if (!expanded) actions.append(...archiveButtons("allowance", p, "The period " + periodName(p))); // not from the big view
   const totals = make("div", "period-totals");
   totals.append(make("span", "", "Total received " + peso(received / 100)), make("span", "", "Total spent " + peso(spent / 100)));
-  box.append(totals, actions);
+  if (expanded) { // in View the totals sit on the left and the buttons on the right, on one line
+    const foot = make("div", "period-foot");
+    foot.append(totals, actions);
+    box.append(foot);
+  } else box.append(totals, actions);
   return box;
 }
 
