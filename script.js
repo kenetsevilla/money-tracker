@@ -1022,7 +1022,6 @@ $("payForm").onsubmit = async (event) => {
 let editingPeriod = null;
 let movePeriod = null; // the period receiving or spending
 let editingMove = null; // position of the record being edited
-let carried = new Map(); // period -> money carried over from the periods before it
 
 const moveTotal = (moves, type) => moves.filter((m) => m.type === type).reduce((sum, m) => sum + toCents(m.amount), 0);
 const periodName = (p) => showDate(p.start) + " – " + showDate(p.end);
@@ -1046,11 +1045,10 @@ function periodBox(p, expanded = false) {
   }
   box.append(make("h3", "", periodName(p)));
   if (p.note) box.append(make("small", "muted", p.note));
-  const carry = carried.get(p) || 0; // the allowance is one bank: what is left moves on to the next period
-  const ended = daysOver > 0; // an active period says so; an ended one shows what was spent in total
-  box.append(make("strong", "period-left" + (ended ? "" : " active"), ended ? peso(spent / 100) : "Active"),
-    make("small", "muted", (carry ? "Carried over " + signed(carry) + " · " : "") +
-      (ended ? "Total spent · Received " + peso(received / 100) : "Received " + peso(received / 100) + " · Spent " + peso(spent / 100))));
+  const head = make("div", "period-head"); // an active period says so; an ended one shows what was spent
+  head.append(make("strong", "period-left" + (daysOver > 0 ? "" : " active"), daysOver > 0 ? peso(spent / 100) : "Active"));
+  if (daysOver > 0) head.append(make("span", "muted", "total spent"));
+  box.append(head);
 
   if (expanded && !p.archived) { // Receive and Spend live in the big view
     const buttons = make("div", "period-buttons");
@@ -1090,7 +1088,9 @@ function periodBox(p, expanded = false) {
   if (!expanded) actions.append(actionButton("View", "small", () => openView(p)));
   if (!p.archived) actions.append(actionButton("Edit period", "small", () => openPeriod(p)));
   if (!expanded) actions.append(...archiveButtons("allowance", p, "The period " + periodName(p))); // not from the big view
-  box.append(actions);
+  const totals = make("div", "period-totals");
+  totals.append(make("span", "", "Total received " + peso(received / 100)), make("span", "", "Total spent " + peso(spent / 100)));
+  box.append(totals, actions);
   return box;
 }
 
@@ -1103,13 +1103,6 @@ function renderAllowance() {
   $("allowLeft").textContent = peso((received - spent) / 100);
   listHeader(data.allowance, allowArchived, "allowTitle", "Allowance", "allowToggle", "addAllowBtn");
 
-  // Oldest period first: whatever is left at its end carries into the next one
-  let running = 0;
-  carried = new Map();
-  data.allowance.filter((p) => !p.archived).sort((a, b) => a.start.localeCompare(b.start)).forEach((p) => {
-    carried.set(p, running);
-    running += moveTotal(p.transactions, "IN") - moveTotal(p.transactions, "OUT");
-  });
   const boxes = data.allowance.filter((p) => Boolean(p.archived) === allowArchived)
     .reverse() // newest added first
     .map((p) => periodBox(p));
