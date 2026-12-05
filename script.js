@@ -9,7 +9,7 @@
 //     "bills":     [{ "name", "amount", "due", "repeat": "none" | "weekly" | "monthly" | "yearly", "note",
 //                     "paid": true once a bill that does not repeat is paid,
 //                     "payments": [{ "date", "amount", "note", "for" (the due date it paid), "added" }] }],
-//     "budgets":   [{ "month": "YYYY-MM",
+//     "budgets":   [{ "month": "YYYY-MM", "allowanceLinked": true once the allowance is added to this month,
 //                     "categories": [{ "name", "limit" }],
 //                     "expenses":   [{ "date", "category", "amount", "note" }] }]
 //   }
@@ -1049,6 +1049,7 @@ function periodBox(p, expanded = false) {
   head.append(make("strong", "period-left" + (daysOver > 0 ? "" : " active"), daysOver > 0 ? peso(spent / 100) : "Active"));
   if (daysOver > 0) head.append(make("span", "muted", "total spent"));
   box.append(head);
+  if (p.transactions.length === 0) box.append(make("small", "muted", "Nothing yet. Add records with View, or through Savings (set Where to Allowance)."));
 
   if (expanded && !p.archived) { // Receive and Spend live in the big view
     const buttons = make("div", "period-buttons");
@@ -1249,8 +1250,6 @@ const monthDate = (ym, by = 0) => new Date(Number(ym.slice(0, 4)), Number(ym.sli
 const monthName = (ym) => monthDate(ym).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 const shiftMonth = (ym, by) => { const d = monthDate(ym, by); return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
 const signed = (cents) => (cents < 0 ? "−" : "") + peso(Math.abs(cents) / 100);
-const previousBudget = (budgets, month) => budgets.filter((b) => b.month < month)
-  .sort((a, b) => a.month.localeCompare(b.month)).at(-1);
 
 const hasAllowance = () => data.allowance.some((p) => !p.archived);
 
@@ -1285,8 +1284,9 @@ function renderBudget() {
   const owner = (d) => monthBudget(d, month);
   const counted = budget.expenses.filter((e) => !e.archived);
   const spentIn = (name) => counted.filter((e) => e.category === name).reduce((sum, e) => sum + toCents(e.amount), 0);
-  // The allowance joins every month's budget by itself, as its own category
-  const bank = allowanceFlow(month);
+  // The allowance is its own category, but only in months where it was linked
+  const linked = Boolean(budget.allowanceLinked);
+  const bank = linked ? allowanceFlow(month) : { available: 0, spent: 0 };
   const budgeted = budget.categories.reduce((sum, c) => sum + toCents(c.limit), 0) + bank.available;
   const spent = counted.reduce((sum, e) => sum + toCents(e.amount), 0) + bank.spent;
   $("budgetTotal").textContent = peso(budgeted / 100);
@@ -1312,8 +1312,13 @@ function renderBudget() {
     }
     cell.append(...buttons);
   };
-  if (bank.available !== 0 || bank.spent !== 0) {
-    line("Allowance", bank.spent, bank.available, [make("small", "muted", "Automatic")]);
+  $("linkAllowanceBtn").hidden = linked;
+  $("linkAllowanceBtn").disabled = !hasAllowance();
+  $("linkAllowanceBtn").title = hasAllowance() ? "" : "Create an allowance period first";
+  if (linked) {
+    line("Allowance", bank.spent, bank.available, [actionButton("Unlink", "small delete", () => ask("Unlink allowance?",
+      "The allowance will no longer count in this month's budget. Its records stay in the Allowance panel.", "Unlink", true,
+      (d) => { delete monthBudget(d, month).allowanceLinked; }))]);
   }
   budget.categories.forEach((c) => { // the order they were added in
     const key = JSON.stringify(c);
@@ -1328,12 +1333,12 @@ function renderBudget() {
     .forEach((name) => line(name + " (no budget)", spentIn(name), null, []));
 
   listHeader(budget.expenses, expenseArchived, "expenseTitle", "Expenses", "expenseToggle", "addExpenseBtn");
-  const canAdd = budget.categories.length > 0 || hasAllowance();
+  const canAdd = budget.categories.length > 0 || (linked && hasAllowance());
   $("addExpenseBtn").disabled = !canAdd;
   $("addExpenseBtn").title = canAdd ? "" : "Add a category first";
   $("expenseRows").replaceChildren();
   // Spending from the allowance is listed with the expenses; it is changed in the Allowance panel
-  const fromBank = expenseArchived ? [] : data.allowance.filter((p) => !p.archived).flatMap((p) => p.transactions)
+  const fromBank = expenseArchived || !linked ? [] : data.allowance.filter((p) => !p.archived).flatMap((p) => p.transactions)
     .filter((m) => m.type === "OUT" && m.date.startsWith(month)).reverse();
   const items = [...budget.expenses.filter((e) => Boolean(e.archived) === expenseArchived)
     .reverse() // newest added on top
@@ -1359,22 +1364,12 @@ $("expenseToggle").onclick = () => {
   renderBudget();
 };
 
-// A new month copies the categories and limits of the budget before it, never its expenses.
-// After that the two budgets are separate: changing one never changes the other.
-function describeCopy() {
-  const from = previousBudget(data.budgets, $("newBudgetMonth").value);
-  $("newBudgetCopy").textContent = from
-    ? "Copies the categories and limits from " + monthName(from.month) + ". Expenses are not copied."
-    : "No earlier budget to copy, so it starts empty.";
-}
-$("newBudgetMonth").addEventListener("input", describeCopy);
-
+// A new budget starts fresh: no categories, no expenses and no linked allowance.
 function openNewBudget() {
   const latest = data.budgets.map((b) => b.month).sort().at(-1);
   const shownHasBudget = data.budgets.some((b) => b.month === budgetMonth);
   $("newBudgetMonth").value = shownHasBudget ? shiftMonth(latest, 1) : budgetMonth;
   $("newBudgetError").textContent = "";
-  describeCopy();
   $("newBudgetDialog").showModal();
 }
 
@@ -1383,8 +1378,7 @@ $("newBudgetForm").onsubmit = async (event) => {
   const month = $("newBudgetMonth").value;
   const change = (d) => {
     if (d.budgets.some((b) => b.month === month)) throw new Error("There is already a budget for that month.");
-    const from = previousBudget(d.budgets, month);
-    d.budgets.push({ month, categories: from ? from.categories.map((c) => ({ ...c })) : [], expenses: [] });
+    d.budgets.push({ month, categories: [], expenses: [] });
   };
   if (await save(change)) {
     budgetMonth = month;
@@ -1417,7 +1411,7 @@ $("categoryForm").onsubmit = async (event) => {
   const change = (d) => {
     const budget = monthBudget(d, month);
     const same = (name) => name.toLowerCase() === fields.name.toLowerCase();
-    if (same("Allowance")) throw new Error("The allowance is added to the budget automatically.");
+    if (same("Allowance")) throw new Error("Allowance is reserved. Use “Link allowance” to add it to the budget.");
     if (budget.categories.some((c) => same(c.name) && (!old || c.name !== old.name))) {
       throw new Error("There is already a category with that name.");
     }
@@ -1439,7 +1433,7 @@ function openExpense(expense) {
   const budget = data.budgets.find((b) => b.month === budgetMonth);
   const names = budget.categories.map((c) => c.name);
   if (expense && !names.includes(expense.category)) names.push(expense.category);
-  if (!expense && hasAllowance()) names.push("Allowance"); // taken from the allowance bank
+  if (!expense && budget.allowanceLinked && hasAllowance()) names.push("Allowance"); // taken from the allowance bank
   $("expenseCategory").replaceChildren(...names.sort((a, b) => a.localeCompare(b)).map((n) => new Option(n, n)));
   if (expense) $("expenseCategory").value = expense.category;
   // Dates stay inside the month shown, so the new expense appears right here
@@ -1477,6 +1471,10 @@ $("expenseForm").onsubmit = async (event) => {
 $("newBudgetBtn").onclick = openNewBudget;
 $("newBudgetClose").onclick = () => $("newBudgetDialog").close();
 $("addCategoryBtn").onclick = () => openCategory(null);
+$("linkAllowanceBtn").onclick = () => {
+  const month = budgetMonth;
+  save((d) => { monthBudget(d, month).allowanceLinked = true; });
+};
 $("addExpenseBtn").onclick = () => openExpense(null);
 $("categoryClose").onclick = () => $("categoryDialog").close();
 $("expenseClose").onclick = () => $("expenseDialog").close();
