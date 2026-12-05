@@ -2,7 +2,7 @@
 //   {
 //     "goal": 30000, "goalNote": "Laptop",
 //     "entries":   [{ "date", "type": "IN" | "OUT", "amount", "where", "note", "billPay" / "debtPay" (set when a bill or debt payment made it),
-//                     "archived", "archivedAt": "YYYY-MM", "auto": true when archived by itself (still counted) }],
+//                     "archived", "archivedAt": "YYYY-MM" (the month it was archived) }],
 //     "debts":     [{ "type": "OWE" | "OWED", "person", "amount", "date", "due", "note",
 //                     "payments": [{ "date", "amount", "note" }] }],
 //     "allowance": [{ "start", "end", "note",
@@ -31,6 +31,7 @@ let allowArchived = false;
 let expenseArchived = false;
 let billsArchived = false;
 let archiveMonth = ""; // which month's archive of the savings history is shown ("" = all)
+let historyMonth = ""; // the month of the savings history on show (the current month once a file is loaded)
 let editing = null; // the entry being edited, or null when adding
 
 const $ = (id) => document.getElementById(id);
@@ -77,9 +78,10 @@ function parse(text) {
       throw new Error("Entry " + (i + 1) + " has a missing or wrong value.");
     }
     const entry = { date: e.date, type: e.type, amount: Number(e.amount), where: String(e.where || ""), note: String(e.note || "") };
-    if (e.archived === true) entry.archived = true;
-    if (e.archived === true && e.auto === true) entry.auto = true; // archived by itself, so it still counts
-    if (typeof e.archivedAt === "string") entry.archivedAt = e.archivedAt; // the month it was archived
+    if (e.archived === true && e.auto !== true) { // an "auto" archive came from an earlier version: it is plain history again
+      entry.archived = true;
+      if (typeof e.archivedAt === "string") entry.archivedAt = e.archivedAt; // the month it was archived
+    }
     if (typeof e.link === "string") entry.link = e.link;
     if (typeof e.billPay === "string") entry.billPay = e.billPay; // ties it to the bill payment that made it
     if (typeof e.debtPay === "string") entry.debtPay = e.debtPay; // ...or to the debt payment
@@ -165,8 +167,8 @@ function showLoaded() {
   loaded = true;
   showArchived = debtArchived = allowArchived = expenseArchived = billsArchived = false;
   archiveMonth = "";
+  historyMonth = todayText().slice(0, 7);
   render();
-  archiveOldEntries();
   $("gearBtn").hidden = false;
   showCurrent(serverMode ? serverName : fileHandle ? fileHandle.name : openName || "savings_db.json");
 }
@@ -273,19 +275,6 @@ function actionButton(label, className, onclick) {
   return btn;
 }
 
-// Savings entries from earlier months move to the archive on their own, as one batch labelled with the month it happened in.
-// They still count toward the balance. Transfers with the allowance stay in the history.
-function archiveOldEntries() {
-  const month = todayText().slice(0, 7);
-  const old = (e) => !e.archived && !isTransfer(e) && !e.link && e.date.slice(0, 7) < month;
-  if (!data.entries.some(old)) return;
-  save((d) => d.entries.filter(old).forEach((e) => {
-    e.archived = true;
-    e.auto = true;
-    e.archivedAt = month;
-  }));
-}
-
 // The month picker of the archive: every month something was archived in, newest first
 function renderArchiveMonths() {
   const months = [...new Set(data.entries.filter((e) => e.archived).map((e) => e.archivedAt || "earlier"))]
@@ -295,14 +284,16 @@ function renderArchiveMonths() {
   $("archiveMonth").value = archiveMonth;
   $("archiveMonthBox").hidden = !showArchived || months.length === 0;
 }
+$("historyPrev").onclick = () => { historyMonth = shiftMonth(historyMonth, -1); render(); };
+$("historyNext").onclick = () => { historyMonth = shiftMonth(historyMonth, 1); render(); };
 $("archiveMonth").onchange = () => {
   archiveMonth = $("archiveMonth").value;
   render();
 };
 
 function render() {
-  // Entries archived by hand do not count toward the balance; the ones archived by themselves still do
-  const cents = data.entries.filter((e) => !e.archived || e.auto).reduce(
+  // Archived entries do not count toward the balance
+  const cents = data.entries.filter((e) => !e.archived).reduce(
     (sum, e) => sum + Math.round(e.amount * 100) * (e.type === "IN" ? 1 : -1), 0);
   const balance = cents / 100;
 
@@ -325,8 +316,18 @@ function render() {
   $("archiveToggle").textContent = showArchived ? "Back to history" : "Archived (" + archivedCount + ")";
   $("addBtn").hidden = showArchived;
 
+  // The history shows one month at a time, by the date of each entry
+  const dates = data.entries.filter((e) => !e.archived).map((e) => e.date.slice(0, 7));
+  const first = [...dates, todayText().slice(0, 7)].sort()[0];
+  const last = [...dates, todayText().slice(0, 7)].sort().at(-1);
+  $("historyMonth").textContent = monthName(historyMonth);
+  $("historyPrev").disabled = historyMonth <= first;
+  $("historyNext").disabled = historyMonth >= last;
+  $("historyNav").hidden = showArchived;
+
   $("rows").replaceChildren();
-  data.entries.filter((e) => Boolean(e.archived) === showArchived && (!showArchived || !archiveMonth || (e.archivedAt || "earlier") === archiveMonth))
+  data.entries.filter((e) => Boolean(e.archived) === showArchived &&
+    (showArchived ? !archiveMonth || (e.archivedAt || "earlier") === archiveMonth : e.date.slice(0, 7) === historyMonth))
     .reverse() // newest added on top
     .forEach((e) => {
       const row = $("rows").insertRow();
@@ -363,7 +364,6 @@ function render() {
             (isTransfer({ ...e, archived: false }) ? " The matching amount in your allowance is restored too." : ""), "Unarchive", false,
             edit((list, i) => {
               delete list[i].archived;
-              delete list[i].auto;
               delete list[i].archivedAt;
             }))),
           actionButton("Delete", "small delete", () => ask("Delete permanently?",
@@ -792,8 +792,11 @@ $("entryForm").onsubmit = async (event) => {
     else d.entries.push(entry);
     syncTransfer(d, saved);
   };
-  if (await save(change)) $("entryDialog").close();
-  else $("formError").textContent = $("status").textContent; // the page behind is covered
+  if (await save(change)) {
+    historyMonth = entry.date.slice(0, 7); // show the month it landed in
+    $("entryDialog").close();
+    render();
+  } else $("formError").textContent = $("status").textContent; // the page behind is covered
 };
 
 // ---- Replace each <select> with a dropdown that looks like "Where" ----
@@ -1665,11 +1668,6 @@ function nextDue(date, repeat) {
   return dateText(new Date(first.getFullYear(), first.getMonth(), Math.min(day, new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate())));
 }
 
-// What a bill costs in an average month; one-time bills count in the month they are due, and seasonal ones are unknown
-const MONTHLY = { daily: 365 / 12, weekly: 52 / 12, monthly: 1, yearly: 1 / 12 };
-const monthlyCents = (b, month) => b.repeat === "none" ? (b.due.startsWith(month) ? toCents(b.amount) : 0)
-  : Math.round(toCents(b.amount) * (MONTHLY[b.repeat] || 0));
-
 function renderBills() {
   const today = todayText();
   const active = data.bills.filter((b) => !b.archived);
@@ -1680,7 +1678,7 @@ function renderBills() {
   $("billsOverdue").textContent = sum(overdue);
   $("billsOverdue").className = overdue.length ? "negative" : "";
   $("billsSoon").textContent = sum(dated.filter((b) => b.due >= today && b.due.startsWith(today.slice(0, 7))));
-  $("billsMonthly").textContent = peso(active.reduce((total, b) => total + monthlyCents(b, today.slice(0, 7)), 0) / 100);
+  $("billsTotal").textContent = sum(unpaid); // everything still to pay in the list
   $("billsPaid").textContent = sum(active.flatMap((b) => b.payments).filter((p) => p.date.startsWith(today.slice(0, 7))));
 
   listHeader(data.bills, billsArchived, "billsTitle", "Bills", "billsToggle", "addBillBtn");
