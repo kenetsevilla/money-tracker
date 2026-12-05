@@ -1067,7 +1067,16 @@ function periodBox(p, expanded = false) {
     const amount = make("b", m.type === "IN" ? "money-in" : "money-out",
       (m.type === "IN" ? "+" : "−") + peso(Number(m.amount)));
     item.append(info, amount);
-    if (!p.archived) {
+    if (m.transfer) { // moved between periods: undoing it from either side removes both and brings the old period back
+      item.append(actionButton("✕", "small delete", () => ask("Undo transfer?",
+        "Both sides of this transfer are removed and the earlier period returns to the list.", "Undo", true,
+        (d) => d.allowance.forEach((x) => {
+          const source = x.transactions.some((t) => t.transfer === m.transfer && t.type === "OUT");
+          x.transactions = x.transactions.filter((t) => t.transfer !== m.transfer);
+          if (source) delete x.archived;
+        }))));
+      item.lastChild.setAttribute("aria-label", "Undo transfer");
+    } else if (!p.archived) {
       if (!m.link) item.append(actionButton("Edit", "small", () => openMove(p, m.type, index))); // a transfer is edited in Savings
       item.append(actionButton("✕", "small delete", () => ask("Remove record?",
         m.what + " (" + peso(Number(m.amount)) + ") will be removed." +
@@ -1099,8 +1108,9 @@ function periodBox(p, expanded = false) {
         const amount = (moveTotal(from.transactions, "IN") - moveTotal(from.transactions, "OUT")) / 100;
         if (amount <= 0) throw new Error("There is nothing left to transfer.");
         const added = Date.now();
-        from.transactions.push({ date: from.end, type: "OUT", amount, what: "Transfer to " + periodName(to), note: "", added });
-        to.transactions.push({ date: today, type: "IN", amount, what: "Transfer from " + periodName(from), note: "", added });
+        const transfer = newLink();
+        from.transactions.push({ date: from.end, type: "OUT", amount, what: "Transferred funds", note: "to " + periodName(to), added, transfer });
+        to.transactions.push({ date: today, type: "IN", amount, what: "Transferred funds", note: "from " + periodName(from), added, transfer });
         from.archived = true;
       }));
     move.disabled = !activeNow;
@@ -1118,15 +1128,15 @@ function periodBox(p, expanded = false) {
 
 function renderAllowance() {
   const moves = data.allowance.filter((p) => !p.archived).flatMap((p) => p.transactions);
-  const received = moveTotal(moves, "IN");
-  const spent = moveTotal(moves, "OUT");
-  $("allowIn").textContent = peso(received / 100);
-  $("allowOut").textContent = peso(spent / 100);
-  $("allowLeft").textContent = peso((received - spent) / 100);
+  const real = moves.filter((m) => !m.transfer); // moving money between periods is not money received or spent
+  $("allowIn").textContent = peso(moveTotal(real, "IN") / 100);
+  $("allowOut").textContent = peso(moveTotal(real, "OUT") / 100);
+  $("allowLeft").textContent = peso((moveTotal(moves, "IN") - moveTotal(moves, "OUT")) / 100);
   listHeader(data.allowance, allowArchived, "allowTitle", "Allowance", "allowToggle", "addAllowBtn");
 
   const boxes = data.allowance.filter((p) => Boolean(p.archived) === allowArchived)
     .reverse() // newest added first
+    .sort((a, b) => (allowArchived ? b.start.localeCompare(a.start) || b.end.localeCompare(a.end) : 0)) // the archive: latest period first
     .map((p) => periodBox(p));
   $("allowBoxes").replaceChildren(...boxes);
   if (!boxes.length) $("allowBoxes").append(make("p", "muted", allowArchived ? "Nothing archived." : "No periods yet."));
@@ -1288,7 +1298,7 @@ function allowanceFlow(month) {
   const during = moves.filter((m) => m.date.startsWith(month));
   return {
     available: moveTotal(before, "IN") - moveTotal(before, "OUT") + moveTotal(during, "IN"),
-    spent: moveTotal(during, "OUT"),
+    spent: moveTotal(during.filter((m) => !m.transfer), "OUT"),
   };
 }
 
@@ -1360,7 +1370,7 @@ function renderBudget() {
   $("expenseRows").replaceChildren();
   // Spending from the allowance is listed with the expenses; it is changed in the Allowance panel
   const fromBank = expenseArchived || !linked ? [] : data.allowance.filter((p) => !p.archived).flatMap((p) => p.transactions)
-    .filter((m) => m.type === "OUT" && m.date.startsWith(month)).reverse();
+    .filter((m) => m.type === "OUT" && !m.transfer && m.date.startsWith(month)).reverse();
   const items = [...budget.expenses.filter((e) => Boolean(e.archived) === expenseArchived)
     .reverse() // newest added on top
     .map((e) => ({ added: e.added, e })), ...fromBank.map((m) => ({ added: m.added, m }))];

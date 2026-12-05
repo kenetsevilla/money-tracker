@@ -226,10 +226,10 @@ tr.overdue td:first-child { color: var(--red); font-weight: 700; }
 .period-left.active { color: var(--green); }
 .period-left.negative { color: var(--red); }
 /* The shine sweeps across now and then */
-button.transfer { position: relative; overflow: hidden; background: var(--accent); border-color: #8b5cf6; color: #fff; font-weight: 700; }
-button.transfer::after { content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent); transform: skewX(-20deg); animation: shine 4s ease-in-out infinite; pointer-events: none; }
+.period-actions button.transfer { position: relative; overflow: hidden; color: #c4a6ff; background: #000; border: 1px solid #8b5cf6; border-radius: 99px; font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
+button.transfer::after { content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.45), transparent); transform: skewX(-20deg); animation: shine 4s ease-in-out infinite; pointer-events: none; }
 button.transfer:disabled::after { animation: none; display: none; }
-@keyframes shine { 0%, 65% { left: -60%; } 100% { left: 130%; } }
+@keyframes shine { 0% { left: -60%; } 30%, 100% { left: 130%; } }
 @media (prefers-reduced-motion: reduce) { button.transfer::after { animation: none; display: none; } }
 .period-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
 .period-actions { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: 6px; }

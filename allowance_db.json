@@ -236,103 +236,8 @@
           "amount": 2500,
           "what": "f",
           "note": "f"
-        },
-        {
-          "date": "2026-11-29",
-          "type": "OUT",
-          "amount": 25,
-          "what": "ff",
-          "note": "fff"
         }
       ]
-    },
-    {
-      "start": "2026-11-29",
-      "end": "2026-12-05",
-      "note": "",
-      "transactions": [
-        {
-          "date": "2026-11-29",
-          "type": "IN",
-          "amount": 2200,
-          "what": "Work",
-          "note": "test notes"
-        },
-        {
-          "date": "2026-11-29",
-          "type": "OUT",
-          "amount": 1500,
-          "what": "food",
-          "note": "asdf"
-        },
-        {
-          "date": "2026-11-30",
-          "type": "IN",
-          "amount": 2200,
-          "what": "Work",
-          "note": ""
-        },
-        {
-          "date": "2026-11-30",
-          "type": "OUT",
-          "amount": 1500,
-          "what": "Food",
-          "note": "what the hell is happening to the world"
-        },
-        {
-          "date": "2026-12-05",
-          "type": "OUT",
-          "amount": 140,
-          "what": "Pack of mint",
-          "note": "",
-          "added": 1796446983382
-        }
-      ],
-      "archived": true
-    },
-    {
-      "start": "2026-11-29",
-      "end": "2026-11-29",
-      "note": "Test",
-      "transactions": [
-        {
-          "date": "2026-11-29",
-          "type": "IN",
-          "amount": 222,
-          "what": "Food",
-          "note": ""
-        },
-        {
-          "date": "2026-11-29",
-          "type": "OUT",
-          "amount": 60,
-          "what": "f",
-          "note": ""
-        },
-        {
-          "date": "2026-11-29",
-          "type": "OUT",
-          "amount": 60,
-          "what": "f",
-          "note": ""
-        },
-        {
-          "date": "2026-11-29",
-          "type": "OUT",
-          "amount": 60,
-          "what": "ff",
-          "note": ""
-        },
-        {
-          "date": "2026-11-29",
-          "type": "OUT",
-          "amount": 42,
-          "what": "Transfer to Dec 5, 2026 – Dec 24, 2026",
-          "note": "",
-          "added": 1796450637834
-        }
-      ],
-      "archived": true
     },
     {
       "start": "2026-11-12",
@@ -349,15 +254,8 @@
       "archived": true
     },
     {
-      "start": "2026-11-30",
-      "end": "2026-11-30",
-      "note": "",
-      "transactions": [],
-      "archived": true
-    },
-    {
-      "start": "2026-12-05",
-      "end": "2026-12-24",
+      "start": "2026-12-04",
+      "end": "2026-12-04",
       "note": "",
       "transactions": [
         {
@@ -372,11 +270,17 @@
       ]
     },
     {
-      "start": "2026-12-05",
-      "end": "2026-12-05",
+      "start": "2026-06-05",
+      "end": "2026-07-07",
       "note": "",
       "transactions": [],
       "archived": true
+    },
+    {
+      "start": "2026-12-05",
+      "end": "2026-12-05",
+      "note": "",
+      "transactions": []
     }
   ],
   "budgets": [
