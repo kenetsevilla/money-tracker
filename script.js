@@ -1045,11 +1045,12 @@ function periodBox(p, expanded = false) {
   }
   box.append(make("h3", "", periodName(p)));
   if (p.note) box.append(make("small", "muted", p.note));
-  const head = make("div", "period-head"); // an active period says so; an ended one shows what was spent
-  head.append(make("strong", "period-left" + (daysOver > 0 ? "" : " active"), daysOver > 0 ? peso(spent / 100) : "Active"));
-  if (daysOver > 0) head.append(make("span", "muted", "total spent"));
+  const left = received - spent;
+  const head = make("div", "period-head"); // an active period says so; an ended one shows what is left
+  head.append(make("strong", "period-left" + (daysOver > 0 ? (left < 0 ? " negative" : "") : " active"), daysOver > 0 ? signed(left) : "Active"));
+  if (daysOver > 0) head.append(make("span", "muted", "remaining"));
   box.append(head);
-  if (p.transactions.length === 0) box.append(make("small", "muted", "Nothing yet. Add records with View, or through Savings (set Where to Allowance)."));
+  if (p.transactions.length === 0) box.append(make("small", "muted", "Record is empty. Add records with View, or through Savings (set Where to Allowance)."));
 
   if (expanded && !p.archived) { // Receive and Spend live in the big view
     const buttons = make("div", "period-buttons");
@@ -1086,6 +1087,26 @@ function periodBox(p, expanded = false) {
   box.append(list);
 
   const actions = make("div", "period-actions");
+  const today = todayText();
+  const activeNow = data.allowance.find((x) => !x.archived && x.start <= today && today <= x.end);
+  if (daysOver > 0 && left > 0 && !p.archived) { // what is left moves on to the active period
+    const move = actionButton("Transfer funds", "small transfer", () => ask("Transfer funds?",
+      peso(left / 100) + " will move to " + periodName(activeNow) + ", and " + periodName(p) + " will be archived.", "Transfer", false,
+      (d) => {
+        const from = d.allowance.find((x) => JSON.stringify(x) === key);
+        const to = d.allowance.find((x) => !x.archived && x.start <= today && today <= x.end);
+        if (!from || !to) throw new Error("That period changed. Reload the page.");
+        const amount = (moveTotal(from.transactions, "IN") - moveTotal(from.transactions, "OUT")) / 100;
+        if (amount <= 0) throw new Error("There is nothing left to transfer.");
+        const added = Date.now();
+        from.transactions.push({ date: from.end, type: "OUT", amount, what: "Transfer to " + periodName(to), note: "", added });
+        to.transactions.push({ date: today, type: "IN", amount, what: "Transfer from " + periodName(from), note: "", added });
+        from.archived = true;
+      }));
+    move.disabled = !activeNow;
+    move.title = activeNow ? "" : "There is no active period to transfer to";
+    actions.append(move);
+  }
   if (!expanded) actions.append(actionButton("View", "small", () => openView(p)));
   if (!p.archived) actions.append(actionButton("Edit period", "small", () => openPeriod(p)));
   if (!expanded) actions.append(...archiveButtons("allowance", p, "The period " + periodName(p))); // not from the big view
@@ -1516,7 +1537,7 @@ function renderBills() {
       const { row, cell } = addRow("billRows", [showDate(b.due) + (late ? " (overdue)" : ""), b.name,
         b.paid ? "Paid" : peso(Number(b.amount)), REPEATS[b.repeat], b.note || ""]);
       row.className = late ? "overdue" : "";
-      row.cells[2].className = b.paid ? "debt-paid" : "debt-amount";
+      row.cells[2].className = b.paid ? "debt-paid" : "debt-amount unpaid"; // bold white
       wrapText(row.cells[1], "name-cell");
       wrapText(row.cells[4], "note-cell");
       if (!b.archived) {
