@@ -220,7 +220,7 @@ tr.overdue td:first-child { color: var(--red); font-weight: 700; }
 /* Fixed-size pill, half above the top right of the box, so it never moves anything inside */
 .ended { position: absolute; top: 0; right: 18px; transform: translateY(-50%); width: 176px; height: 28px; display: flex; align-items: center; justify-content: center; white-space: nowrap; font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #c4a6ff; background: #000; border: 1px solid #8b5cf6; border-radius: 99px; }
 .period-left { font-size: 1.8rem; }
-.period-left.negative { color: var(--red); }
+.period-left.active { color: var(--green); }
 .period-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
 .period-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; }
 .period > .moves { flex: 1; min-height: 0; }

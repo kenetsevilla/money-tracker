@@ -1047,10 +1047,10 @@ function periodBox(p, expanded = false) {
   box.append(make("h3", "", periodName(p)));
   if (p.note) box.append(make("small", "muted", p.note));
   const carry = carried.get(p) || 0; // the allowance is one bank: what is left moves on to the next period
-  const left = carry + received - spent;
-  box.append(make("strong", "period-left" + (left < 0 ? " negative" : ""), signed(left)),
+  const ended = daysOver > 0; // an active period says so; an ended one shows what was spent in total
+  box.append(make("strong", "period-left" + (ended ? "" : " active"), ended ? peso(spent / 100) : "Active"),
     make("small", "muted", (carry ? "Carried over " + signed(carry) + " · " : "") +
-      "Received " + peso(received / 100) + " · Spent " + peso(spent / 100)));
+      (ended ? "Total spent · Received " + peso(received / 100) : "Received " + peso(received / 100) + " · Spent " + peso(spent / 100))));
 
   if (expanded && !p.archived) { // Receive and Spend live in the big view
     const buttons = make("div", "period-buttons");
@@ -1511,8 +1511,9 @@ function renderBills() {
     .forEach((b) => {
       const late = !b.paid && b.due < today;
       const { row, cell } = addRow("billRows", [showDate(b.due) + (late ? " (overdue)" : ""), b.name,
-        "−" + peso(Number(b.amount)), REPEATS[b.repeat], b.note || ""]);
-      row.className = late ? "out overdue" : "out";
+        b.paid ? "Paid" : peso(Number(b.amount)), REPEATS[b.repeat], b.note || ""]);
+      row.className = late ? "overdue" : "";
+      row.cells[2].className = b.paid ? "debt-paid" : "debt-amount";
       wrapText(row.cells[1], "name-cell");
       wrapText(row.cells[4], "note-cell");
       if (!b.archived) {
@@ -1527,8 +1528,8 @@ function renderBills() {
   active.flatMap((b) => b.payments.map((p, i) => ({ b, p, latest: i === b.payments.length - 1 })))
     .sort((x, y) => (y.p.added || 0) - (x.p.added || 0))
     .forEach(({ b, p, latest }) => {
-      const { row, cell } = addRow("billPaidRows", [showDate(p.date), b.name, "−" + peso(Number(p.amount)), p.note || ""]);
-      row.className = "out";
+      const { row, cell } = addRow("billPaidRows", [showDate(p.date), b.name, peso(Number(p.amount)), p.note || ""]);
+      row.cells[2].className = "debt-amount";
       wrapText(row.cells[1], "name-cell");
       wrapText(row.cells[3], "note-cell");
       if (latest) {

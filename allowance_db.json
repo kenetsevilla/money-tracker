@@ -263,6 +263,14 @@
           "amount": 1500,
           "what": "Food",
           "note": "what the hell is happening to the world"
+        },
+        {
+          "date": "2026-12-05",
+          "type": "OUT",
+          "amount": 140,
+          "what": "Pack of mint",
+          "note": "",
+          "added": 1796446983382
         }
       ]
     },
@@ -321,6 +329,12 @@
       "note": "",
       "transactions": [],
       "archived": true
+    },
+    {
+      "start": "2026-12-05",
+      "end": "2026-12-24",
+      "note": "",
+      "transactions": []
     }
   ],
   "budgets": [
@@ -358,12 +372,28 @@
   ],
   "bills": [
     {
-      "name": "Discord Nitro",
+      "name": "Discord",
       "amount": 264,
       "due": "2026-12-05",
       "repeat": "monthly",
-      "note": "",
+      "note": "Nitro",
       "payments": []
+    },
+    {
+      "name": "Arknights: Endfield",
+      "amount": 649,
+      "due": "2027-01-05",
+      "repeat": "monthly",
+      "note": "Battle Pass",
+      "payments": [
+        {
+          "date": "2026-12-05",
+          "amount": 649,
+          "note": "",
+          "added": 1796447567275,
+          "for": "2026-12-05"
+        }
+      ]
     }
   ]
 }
