@@ -55,6 +55,7 @@
       <section class="card table-wrap">
         <div class="card-head">
           <h2 id="historyTitle">History</h2>
+          <div id="archiveMonthBox" hidden><select id="archiveMonth" aria-label="Month archived"></select></div>
           <button id="archiveToggle" class="toggle" type="button">Archived (0)</button>
           <button id="addBtn" class="add" type="button" aria-haspopup="dialog">+ Add entry</button>
         </div>
@@ -155,6 +156,7 @@
           <div class="card stat"><span>Overdue</span><strong id="billsOverdue"></strong></div>
           <div class="card stat"><span>Due this month</span><strong id="billsSoon"></strong></div>
           <div class="card stat"><span>Paid this month</span><strong id="billsPaid"></strong></div>
+          <div class="card stat" title="Repeating bills as a monthly average, plus one-time bills due this month. Seasonal bills are not counted."><span>Monthly cost</span><strong id="billsMonthly"></strong></div>
         </div>
         <section class="card table-wrap">
           <div class="card-head">
