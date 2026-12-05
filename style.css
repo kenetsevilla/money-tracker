@@ -187,8 +187,7 @@ td.note-cell div { min-width: 160px; overflow-wrap: anywhere; }
 /* Very long places and names wrap instead of squeezing the note */
 td.name-cell div { width: max-content; max-width: 180px; white-space: normal; overflow-wrap: anywhere; }
 .row-actions { text-align: right; }
-.row-actions .muted, .row-actions .paid-tag { padding-right: 10px; } /* lines up with the text inside the buttons */
-.paid-tag { color: var(--green); font-weight: 700; font-size: 0.8rem; }
+.row-actions .muted { padding-right: 10px; } /* lines up with the text inside the buttons */
 #view-debt .row-actions button { margin-left: 4px; }
 
 /* Amount colours. Green: money in or owed to you. Unpaid debt totals stay white. */
@@ -222,7 +221,7 @@ tr.overdue td:first-child { color: var(--red); font-weight: 700; }
 .period-head { display: flex; align-items: baseline; gap: 8px; }
 .period-left { font-size: 1.8rem; }
 .period-totals { display: flex; background: #000; border: 1px solid var(--line); border-radius: 10px; font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
-.period-totals span { flex: 1; padding: 8px 10px; text-align: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.period-totals span { flex: 1; padding: 8px 10px; text-align: center; min-width: 0; overflow: hidden; }
 .period-totals span + span { border-left: 1px solid var(--line); }
 .period-left.active { color: var(--green); }
 .period-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }

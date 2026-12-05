@@ -1123,15 +1123,27 @@ function openView(period) {
 function refreshView() {
   if (!$("viewDialog").open) return;
   const period = data.allowance[viewing];
-  if (period) $("viewBody").replaceChildren(periodBox(period, true));
-  else $("viewDialog").close();
+  if (period) {
+    $("viewBody").replaceChildren(periodBox(period, true));
+    fitTotals();
+  } else $("viewDialog").close();
 }
 $("viewClose").onclick = () => $("viewDialog").close();
 
 // Boxes reach from where they start to a small gap above the bottom of the screen
+// The totals bar shrinks its text until it fits, instead of cutting it off
+function fitTotals() {
+  document.querySelectorAll(".period-totals span").forEach((span) => {
+    let size = 0.8;
+    span.style.fontSize = size + "rem";
+    while (span.scrollWidth > span.clientWidth && size > 0.45) span.style.fontSize = (size -= 0.02) + "rem";
+  });
+}
+
 function sizePeriods() {
   const list = $("allowBoxes");
   if (!list.offsetParent) return; // not on screen, so it cannot be measured
+  fitTotals();
   const top = list.getBoundingClientRect().top + window.scrollY;
   const gap = 32; // same as the space above the page
   // Never so short that the records disappear on small screens
@@ -1499,7 +1511,7 @@ function renderBills() {
   listHeader(data.bills, billsArchived, "billsTitle", "Bills", "billsToggle", "addBillBtn");
   $("billHistory").hidden = billsArchived;
   $("billRows").replaceChildren();
-  data.bills.filter((b) => Boolean(b.archived) === billsArchived)
+  data.bills.filter((b) => Boolean(b.archived) === billsArchived && (billsArchived || !b.paid)) // a paid one-time bill moves to the Paid list
     .sort((a, b) => Number(Boolean(a.paid)) - Number(Boolean(b.paid)) || a.due.localeCompare(b.due)) // soonest due first
     .forEach((b) => {
       const late = !b.paid && b.due < today;
@@ -1510,8 +1522,7 @@ function renderBills() {
       wrapText(row.cells[1], "name-cell");
       wrapText(row.cells[4], "note-cell");
       if (!b.archived) {
-        if (b.paid) cell.append(make("small", "paid-tag", "Paid"));
-        else cell.append(actionButton("Pay", "small", () => openBillPay(b)), actionButton("Edit", "small", () => openBill(b)));
+        cell.append(actionButton("Pay", "small", () => openBillPay(b)), actionButton("Edit", "small", () => openBill(b)));
       }
       cell.append(...archiveButtons("bills", b, "The bill " + b.name + " (" + peso(Number(b.amount)) + ")"));
     });
@@ -1522,7 +1533,7 @@ function renderBills() {
     .sort((x, y) => (y.p.added || 0) - (x.p.added || 0))
     .forEach(({ b, p, latest }) => {
       const { row, cell } = addRow("billPaidRows", [showDate(p.date), b.name, peso(Number(p.amount)), p.note || ""]);
-      row.cells[2].className = "debt-amount";
+      row.cells[2].className = "debt-paid";
       wrapText(row.cells[1], "name-cell");
       wrapText(row.cells[3], "note-cell");
       if (latest) {
@@ -1532,6 +1543,8 @@ function renderBills() {
             list[i].due = list[i].payments.pop().for;
             delete list[i].paid;
           }))));
+        // a one-time bill that is done can only be archived from here
+        if (b.paid) cell.append(...archiveButtons("bills", b, "The bill " + b.name + " (" + peso(Number(b.amount)) + ")"));
       }
     });
 }

@@ -37,6 +37,14 @@
       "where": "f",
       "note": "",
       "archived": true
+    },
+    {
+      "date": "2026-12-05",
+      "type": "OUT",
+      "amount": 250,
+      "where": "Allowance",
+      "note": "Second test",
+      "link": "mx9z2zuwcpwaas"
     }
   ],
   "debts": [
@@ -272,7 +280,8 @@
           "note": "",
           "added": 1796446983382
         }
-      ]
+      ],
+      "archived": true
     },
     {
       "start": "2026-11-29",
@@ -334,7 +343,17 @@
       "start": "2026-12-05",
       "end": "2026-12-24",
       "note": "",
-      "transactions": []
+      "transactions": [
+        {
+          "date": "2026-12-05",
+          "type": "IN",
+          "amount": 250,
+          "what": "Savings",
+          "note": "Second test",
+          "link": "mx9z2zuwcpwaas",
+          "added": 1796448549128
+        }
+      ]
     }
   ],
   "budgets": [
@@ -390,10 +409,18 @@
           "date": "2026-12-05",
           "amount": 649,
           "note": "",
-          "added": 1796447567275,
+          "added": 1796448521721,
           "for": "2026-12-05"
         }
       ]
+    },
+    {
+      "name": "Test",
+      "amount": 250,
+      "due": "2026-12-04",
+      "repeat": "monthly",
+      "note": "",
+      "payments": []
     }
   ]
 }

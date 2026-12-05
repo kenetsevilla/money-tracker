@@ -4,18 +4,18 @@
   "entries": [
     {
       "date": "2026-12-05",
-      "type": "OUT",
+      "type": "IN",
       "amount": 5000,
-      "where": "Allowance",
-      "note": "",
-      "link": "mx9n1b2ndm81ok"
+      "where": "Salary",
+      "note": ""
     },
     {
       "date": "2026-12-05",
-      "type": "IN",
-      "amount": 50000,
-      "where": "Salary",
-      "note": ""
+      "type": "OUT",
+      "amount": 2000,
+      "where": "Allowance",
+      "note": "",
+      "link": "mx9z748wqr19gd"
     }
   ],
   "debts": [],
@@ -28,40 +28,21 @@
         {
           "date": "2026-12-05",
           "type": "IN",
-          "amount": 5000,
+          "amount": 2000,
           "what": "Savings",
           "note": "",
-          "link": "mx9n1b2ndm81ok"
+          "link": "mx9z748wqr19gd",
+          "added": 1796448741440
         },
         {
           "date": "2026-12-05",
           "type": "OUT",
-          "amount": 500,
-          "what": "Expense",
-          "note": ""
-        },
-        {
-          "date": "2026-12-05",
-          "type": "OUT",
-          "amount": 172,
-          "what": "Farre",
-          "note": ""
-        },
-        {
-          "date": "2026-12-05",
-          "type": "OUT",
-          "amount": 500,
-          "what": "testes",
-          "note": ""
+          "amount": 250,
+          "what": "Food",
+          "note": "",
+          "added": 1796448796280
         }
       ]
-    },
-    {
-      "start": "2026-12-05",
-      "end": "2026-12-05",
-      "note": "",
-      "transactions": [],
-      "archived": true
     }
   ],
   "budgets": [
@@ -70,5 +51,6 @@
       "categories": [],
       "expenses": []
     }
-  ]
+  ],
+  "bills": []
 }
