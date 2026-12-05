@@ -844,7 +844,7 @@ styleSelect($("type"), "Type");
 styleSelect($("dateFormat"), "Date display");
 
 // ---- Sidebar ----
-const VIEWS = { savings: "Savings Tracker", budget: "Budget Tracker", allowance: "Allowance Tracker", bills: "Bills Tracker", debt: "Debt Tracker" };
+const VIEWS = { savings: "Savings Tracker", allowance: "Allowance Tracker", budget: "Budget Tracker", bills: "Bills Tracker", debt: "Debt Tracker" };
 let currentView = null;
 
 function showView(name) {
@@ -1426,19 +1426,19 @@ function renderBudget() {
   // limit is null for spending in a category that was removed from this budget
   $("categoryRows").replaceChildren();
   const line = (name, used, limit, buttons, note = "") => {
-    const { row, cell } = addRow("categoryRows", [name, peso(used / 100),
-      limit === null ? "—" : peso(limit / 100), limit === null ? "—" : signed(limit - used), "", note]);
+    const { row, cell } = addRow("categoryRows", [name, limit === null ? "—" : signed(limit - used), "",
+      limit === null ? "—" : peso(limit / 100), peso(used / 100), note]);
     wrapText(row.cells[0], "name-cell");
     wrapText(row.cells[5], "note-cell");
     if (limit !== null) {
-      row.cells[3].className = used > limit ? "money-out" : "money-in";
+      row.cells[1].className = used > limit ? "money-out" : "money-in";
       const usage = make("div", "usage");
       const bar = document.createElement("progress");
       bar.max = Math.max(limit, 1);
       bar.value = used;
       bar.className = used > limit ? "over" : "";
       usage.append(bar, make("small", "", limit > 0 ? Math.round((used / limit) * 100) + "%" : "—"));
-      row.cells[4].append(usage);
+      row.cells[2].append(usage);
     }
     cell.append(...buttons);
   };
