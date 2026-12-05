@@ -106,7 +106,7 @@
       "amount": 100,
       "where": "Debt",
       "note": "some garbage",
-      "debtPay": "mxaitvsggnxjsk"
+      "archived": true
     },
     {
       "date": "2026-12-05",
@@ -114,7 +114,23 @@
       "amount": 646,
       "where": "Debt",
       "note": "hell yeah",
-      "debtPay": "mxaiuj3difwxfz"
+      "archived": true
+    },
+    {
+      "date": "2026-12-05",
+      "type": "OUT",
+      "amount": 100,
+      "where": "Debt",
+      "note": "Subtracted from savings",
+      "debtPay": "mxakhtufscd65y"
+    },
+    {
+      "date": "2026-12-05",
+      "type": "OUT",
+      "amount": 999,
+      "where": "Electricity",
+      "note": "zap zap",
+      "billPay": "mxaki6dt36ftt4"
     }
   ],
   "debts": [
@@ -153,14 +169,8 @@
         {
           "date": "2026-12-05",
           "amount": 100,
-          "note": "",
-          "entry": "mxaitvsggnxjsk"
-        },
-        {
-          "date": "2026-12-05",
-          "amount": 646,
-          "note": "hell yeah",
-          "entry": "mxaiuj3difwxfz"
+          "note": "Subtracted from savings",
+          "entry": "mxakhtufscd65y"
         }
       ]
     },
@@ -414,13 +424,13 @@
       "amount": 250,
       "due": "2026-12-04",
       "repeat": "monthly",
-      "note": "",
+      "note": "test bills",
       "payments": []
     },
     {
       "name": "Electricity",
       "amount": 999,
-      "due": "2027-01-05",
+      "due": "2027-02-05",
       "repeat": "monthly",
       "note": "zap zap",
       "payments": [
@@ -432,6 +442,15 @@
           "via": "Savings",
           "for": "2026-12-05",
           "entry": "mxaa6itod09as7"
+        },
+        {
+          "date": "2026-12-05",
+          "amount": 999,
+          "note": "zap zap",
+          "added": 1796484529356,
+          "via": "Savings",
+          "for": "2027-01-05",
+          "entry": "mxaki6dt36ftt4"
         }
       ]
     }

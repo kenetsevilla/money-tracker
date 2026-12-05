@@ -956,8 +956,11 @@ function renderDebts() {
   $("debtRows").replaceChildren();
   $("paidRows").replaceChildren();
   $("paidSection").hidden = debtArchived; // the archive is a single list
-  data.debts.filter((d) => Boolean(d.archived) === debtArchived)
-    .reverse() // newest added on top
+  const shown = data.debts.filter((d) => Boolean(d.archived) === debtArchived).reverse(); // newest added on top
+  const lastPaid = (d) => d.payments.reduce((latest, p) => (p.date > latest ? p.date : latest), "");
+  const isPaid = (d) => leftCents(d) <= 0 && !debtArchived;
+  // Fully paid: the one that was paid off most recently comes first
+  [...shown.filter((d) => !isPaid(d)), ...shown.filter(isPaid).sort((a, b) => lastPaid(b).localeCompare(lastPaid(a)))]
     .forEach((d) => {
       const left = leftCents(d);
       const overdue = left > 0 && d.due !== "" && d.due < todayText();
@@ -1022,6 +1025,7 @@ function openPayments(debt) {
   $("payFromSavings").checked = false;
   // paying a debt takes money out of savings; being paid back puts it in
   $("payFromSavingsText").textContent = debt.type === "OWE" ? "Take this from savings" : "Put this into savings";
+  savingsNote = debt.type === "OWE" ? "Subtracted from savings" : "Added to savings";
   $("payError").textContent = "";
   $("payList").replaceChildren(...debt.payments.map((p, index) => {
     const item = document.createElement("li");
@@ -1053,6 +1057,14 @@ function openPayments(debt) {
   if (!debt.payments.length) $("payList").append(make("li", "muted", "No payments yet."));
   if (!$("payDialog").open) $("payDialog").showModal();
 }
+
+// Ticking the box writes a note saying so (which also goes to the savings entry); unticking removes it if it was left as it was
+let savingsNote = "";
+$("payFromSavings").onchange = () => {
+  if ($("payFromSavings").checked) {
+    if (!$("payNote").value.trim()) $("payNote").value = savingsNote;
+  } else if ($("payNote").value === savingsNote) $("payNote").value = "";
+};
 
 $("payForm").onsubmit = async (event) => {
   event.preventDefault();
