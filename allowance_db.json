@@ -312,7 +312,8 @@
       "categories": [
         {
           "name": "Game",
-          "limit": 10000
+          "limit": 10000,
+          "note": "test"
         }
       ],
       "expenses": [

@@ -8,7 +8,7 @@
 //                     "transactions": [{ "date", "type": "IN" | "OUT", "amount", "what", "note" }] }],
 //     "bills":     [{ "name", "amount", "due", "repeat": "none" | "weekly" | "monthly" | "yearly", "note",
 //                     "paid": true once a bill that does not repeat is paid,
-//                     "payments": [{ "date", "amount", "note", "for" (the due date it paid), "added" }] }],
+//                     "payments": [{ "date", "amount", "note", "via" (how it was paid), "for" (the due date it paid), "added" }] }],
 //     "budgets":   [{ "month": "YYYY-MM", "allowanceLinked": true once the allowance is added to this month,
 //                     "categories": [{ "name", "limit", "note" }],
 //                     "expenses":   [{ "date", "category", "amount", "note" }] }]
@@ -630,6 +630,17 @@ function showTransferHint() {
 $("where").addEventListener("input", showTransferHint);
 $("whereList").addEventListener("click", showTransferHint); // a place picked from the list
 // Ticking a box types its word and dims the box so it cannot be used; unticking clears it and brings it back
+// Typing or picking the checkbox's word ticks the box by itself, as if it had been clicked
+function follow(input, box, word) {
+  const sync = () => {
+    if (!box.checked && !box.closest(".check").hidden && input.value.trim().toLowerCase() === word.toLowerCase()) {
+      box.checked = true;
+      box.onchange();
+    }
+  };
+  input.addEventListener("input", sync);
+  input.addEventListener("change", sync);
+}
 function setLocked(input, locked, text) {
   const combo = input.closest(".combo");
   if (text !== undefined) input.value = text; // left alone when no text is given
@@ -642,6 +653,7 @@ $("toAllowance").onchange = () => {
   closePlaces();
   showTransferHint();
 };
+follow($("where"), $("toAllowance"), "Allowance");
 $("type").addEventListener("change", showTransferHint);
 $("addBtn").onclick = () => openEntry(null);
 $("closeBtn").onclick = () => $("entryDialog").close();
@@ -660,7 +672,8 @@ function placeBox(input, toggle, list, places) {
   function pickPlace(place) {
     input.value = place;
     close();
-    }
+    input.dispatchEvent(new Event("change")); // lets a checkbox that goes with this word notice it
+  }
 
   // filter is empty when opening, so every saved place shows
   function open(filter = "") {
@@ -1305,6 +1318,7 @@ $("fromSavings").onchange = () => {
   setLocked($("allowFor"), $("fromSavings").checked, $("fromSavings").checked ? "Savings" : "");
   closeAllowPlaces();
 };
+follow($("allowFor"), $("fromSavings"), "Savings");
 
 $("addDebtBtn").onclick = () => openDebt(null);
 $("addAllowBtn").onclick = () => openPeriod(null);
@@ -1611,7 +1625,7 @@ function renderBills() {
   active.flatMap((b) => b.payments.map((p, i) => ({ b, p, latest: i === b.payments.length - 1 })))
     .sort((x, y) => (y.p.added || 0) - (x.p.added || 0))
     .forEach(({ b, p, latest }) => {
-      const { row, cell } = addRow("billPaidRows", [showDate(p.date), b.name, peso(Number(p.amount)), p.entry ? "Savings" : "Other", p.note || ""]);
+      const { row, cell } = addRow("billPaidRows", [showDate(p.date), b.name, peso(Number(p.amount)), p.via || "—", p.note || ""]);
       row.cells[2].className = "debt-paid";
       wrapText(row.cells[1], "name-cell");
       wrapText(row.cells[4], "note-cell");
@@ -1681,6 +1695,8 @@ function openBillPay(bill) {
   $("billPayAmount").value = bill.amount;
   $("billPayNote").value = bill.note || ""; // the bill's note comes along, and can be changed
   $("billFromSavings").checked = false;
+  setLocked($("billPayVia"), false, "");
+  closeViaPlaces();
   $("billPayError").textContent = "";
   $("billPayDialog").showModal();
 }
@@ -1691,6 +1707,7 @@ $("billPayForm").onsubmit = async (event) => {
     date: $("billPayDate").value, amount: Number($("billPayAmount").value), note: $("billPayNote").value.trim(), added: Date.now(),
   };
   const fromSavings = $("billFromSavings").checked;
+  payment.via = fromSavings ? "Savings" : $("billPayVia").value.trim();
   const change = (d) => {
     changeItem("bills", payingBill, (list, i) => {
       const bill = list[i];
@@ -1707,6 +1724,14 @@ $("billPayForm").onsubmit = async (event) => {
   if (await save(change)) $("billPayDialog").close();
   else $("billPayError").textContent = $("status").textContent;
 };
+
+const closeViaPlaces = placeBox($("billPayVia"), $("billPayViaToggle"), $("billPayViaList"),
+  () => uniquePlaces([...data.bills.flatMap((b) => b.payments.map((p) => p.via || "")), "Savings"]));
+$("billFromSavings").onchange = () => {
+  setLocked($("billPayVia"), $("billFromSavings").checked, $("billFromSavings").checked ? "Savings" : "");
+  closeViaPlaces();
+};
+follow($("billPayVia"), $("billFromSavings"), "Savings");
 
 $("billsToggle").onclick = () => {
   billsArchived = !billsArchived;

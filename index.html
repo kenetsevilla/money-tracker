@@ -395,6 +395,11 @@
     <form id="billPayForm">
       <input id="billPayDate" type="date" aria-label="Date paid" required>
       <input id="billPayAmount" type="number" min="0.01" step="0.01" placeholder="Amount paid" aria-label="Amount paid" required>
+      <div class="combo">
+        <input id="billPayVia" role="combobox" aria-label="Paid via" aria-controls="billPayViaList" aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="Paid via (e.g. Cash, Debit Card)">
+        <button id="billPayViaToggle" class="combo-toggle" type="button" aria-label="Show saved ways to pay" tabindex="-1"></button>
+        <ul id="billPayViaList" class="listbox" role="listbox" hidden></ul>
+      </div>
       <input id="billPayNote" placeholder="Note (optional)" aria-label="Payment note">
       <label class="check"><input id="billFromSavings" type="checkbox"> <span>Take this from savings</span></label>
       <button>Mark as paid</button>
