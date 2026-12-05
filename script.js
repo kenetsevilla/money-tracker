@@ -1075,7 +1075,7 @@ $("payForm").onsubmit = async (event) => {
       if (fromSavings) { // also an entry in Savings, tied to this payment so removing it takes the entry back
         payment.entry = newLink();
         d.entries.push({ date: payment.date, type: list[i].type === "OWE" ? "OUT" : "IN", amount: payment.amount, where: "Debt",
-          note: payment.note || list[i].note || "", debtPay: payment.entry });
+          note: list[i].note || "", debtPay: payment.entry }); // the debt's own note
       }
       list[i].payments.push(payment);
     })(d);
