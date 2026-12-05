@@ -611,6 +611,7 @@ function openEntry(entry) {
   $("where").value = entry ? entry.where : "";
   $("note").value = entry ? entry.note : "";
   $("formError").textContent = "";
+  $("toAllowance").checked = $("where").value.trim().toLowerCase() === "allowance";
   closePlaces();
   showTransferHint();
   $("entryDialog").showModal();
@@ -623,6 +624,15 @@ function showTransferHint() {
 }
 $("where").addEventListener("input", showTransferHint);
 $("whereList").addEventListener("click", showTransferHint); // a place picked from the list
+// The box and the text stay together: ticking types "Allowance", unticking clears it, and typing something else unticks it
+const syncAllowanceBox = () => { $("toAllowance").checked = $("where").value.trim().toLowerCase() === "allowance"; };
+$("where").addEventListener("input", syncAllowanceBox);
+$("where").addEventListener("change", syncAllowanceBox);
+$("toAllowance").onchange = () => {
+  $("where").value = $("toAllowance").checked ? "Allowance" : "";
+  closePlaces();
+  showTransferHint();
+};
 $("type").addEventListener("change", showTransferHint);
 $("addBtn").onclick = () => openEntry(null);
 $("closeBtn").onclick = () => $("entryDialog").close();
@@ -641,6 +651,7 @@ function placeBox(input, toggle, list, places) {
   function pickPlace(place) {
     input.value = place;
     close();
+    input.dispatchEvent(new Event("change")); // tells checkboxes that follow this text that it changed
   }
 
   // filter is empty when opening, so every saved place shows
@@ -714,7 +725,7 @@ $("entryForm").onsubmit = async (event) => {
   };
   const change = (d) => {
     let saved = entry;
-    if (editing) changeItem("entries", editing, (list, i) => (saved = list[i] = { ...entry, link: list[i].link }))(d);
+    if (editing) changeItem("entries", editing, (list, i) => (saved = list[i] = { ...entry, link: list[i].link, billPay: list[i].billPay }))(d);
     else d.entries.push(entry);
     syncTransfer(d, saved);
   };
@@ -1097,24 +1108,15 @@ function periodBox(p, expanded = false) {
 
   const actions = make("div", "period-actions");
   const today = todayText();
-  const activeNow = data.allowance.find((x) => !x.archived && x.start <= today && today <= x.end);
-  if (daysOver > 0 && left > 0 && !p.archived) { // what is left moves on to the active period
-    const move = actionButton("Transfer funds", "small transfer", () => ask("Transfer funds?",
-      peso(left / 100) + " will move to " + periodName(activeNow) + ", and " + periodName(p) + " will be archived.", "Transfer", false,
-      (d) => {
-        const from = d.allowance.find((x) => JSON.stringify(x) === key);
-        const to = d.allowance.find((x) => !x.archived && x.start <= today && today <= x.end);
-        if (!from || !to) throw new Error("That period changed. Reload the page.");
-        const amount = (moveTotal(from.transactions, "IN") - moveTotal(from.transactions, "OUT")) / 100;
-        if (amount <= 0) throw new Error("There is nothing left to transfer.");
-        const added = Date.now();
-        const transfer = newLink();
-        from.transactions.push({ date: from.end, type: "OUT", amount, what: "Transferred funds", note: "to " + periodName(to), added, transfer });
-        to.transactions.push({ date: today, type: "IN", amount, what: "Transferred funds", note: "from " + periodName(from), added, transfer });
-        from.archived = true;
-      }));
-    move.disabled = !activeNow;
-    move.title = activeNow ? "" : "There is no active period to transfer to";
+  const active = data.allowance.filter((x) => !x.archived && x.start <= today && today <= x.end);
+  if (daysOver > 0 && left > 0 && !p.archived) { // what is left moves on to an active period
+    const move = actionButton("Transfer funds", "small transfer", () => {
+      if (active.length > 1) return openTransfer(p, left, active);
+      ask("Transfer funds?", peso(left / 100) + " will move to " + periodName(active[0]) + ", and " + periodName(p) + " will be archived.",
+        "Transfer", false, transferFunds(key, JSON.stringify(active[0])));
+    });
+    move.disabled = active.length === 0;
+    move.title = active.length ? "" : "There is no active period to transfer to";
     actions.append(move);
   }
   if (!expanded) actions.append(actionButton("View", "small", () => openView(p)));
@@ -1146,6 +1148,40 @@ function renderAllowance() {
 
 // The big view of one period, kept up to date while it is open
 let viewing = -1; // position of that period in the list
+// Moves what is left of an ended period into an active one, then archives the ended one
+function transferFunds(fromKey, toKey) {
+  return (d) => {
+    const today = todayText();
+    const from = d.allowance.find((x) => JSON.stringify(x) === fromKey);
+    const to = d.allowance.find((x) => JSON.stringify(x) === toKey);
+    if (!from || !to) throw new Error("That period changed. Reload the page.");
+    const amount = (moveTotal(from.transactions, "IN") - moveTotal(from.transactions, "OUT")) / 100;
+    if (amount <= 0) throw new Error("There is nothing left to transfer.");
+    const added = Date.now();
+    const transfer = newLink();
+    from.transactions.push({ date: from.end, type: "OUT", amount, what: "Transferred funds", note: "to " + periodName(to), added, transfer });
+    to.transactions.push({ date: today, type: "IN", amount, what: "Transferred funds", note: "from " + periodName(from), added, transfer });
+    from.archived = true;
+  };
+}
+
+let transferring = null;
+function openTransfer(period, left, active) {
+  transferring = JSON.stringify(period);
+  $("transferInfo").textContent = peso(left / 100) + " from " + periodName(period) + " will move to the period you choose. " +
+    periodName(period) + " is archived afterwards.";
+  $("transferTo").replaceChildren(...active.map((x) => new Option(periodName(x), JSON.stringify(x))));
+  $("transferError").textContent = "";
+  $("transferDialog").showModal();
+}
+$("transferForm").onsubmit = async (event) => {
+  event.preventDefault();
+  if (await save(transferFunds(transferring, $("transferTo").value))) $("transferDialog").close();
+  else $("transferError").textContent = $("status").textContent;
+};
+$("transferClose").onclick = () => $("transferDialog").close();
+styleSelect($("transferTo"), "Transfer to");
+
 function openView(period) {
   viewing = data.allowance.indexOf(period);
   $("viewDialog").showModal();
@@ -1255,9 +1291,14 @@ $("allowType").addEventListener("change", () => {
   $("fromSavings").checked = false;
   showFromSavings();
 });
+// Ticking types "Savings", unticking clears it, and typing or picking something else unticks the box
 $("fromSavings").onchange = () => {
-  if ($("fromSavings").checked && !$("allowFor").value.trim()) $("allowFor").value = "Savings";
+  $("allowFor").value = $("fromSavings").checked ? "Savings" : "";
+  closeAllowPlaces();
 };
+const uncheckFromSavings = () => { $("fromSavings").checked = false; };
+$("allowFor").addEventListener("input", uncheckFromSavings);
+$("allowFor").addEventListener("change", uncheckFromSavings);
 
 $("addDebtBtn").onclick = () => openDebt(null);
 $("addAllowBtn").onclick = () => openPeriod(null);
@@ -1512,7 +1553,7 @@ $("expenseClose").onclick = () => $("expenseDialog").close();
 styleSelect($("expenseCategory"), "Category");
 
 // ---- Bills: things you pay again and again (or once), each with its next due date ----
-const REPEATS = { none: "Once", weekly: "Weekly", monthly: "Monthly", yearly: "Yearly" };
+const REPEATS = { none: "Once", daily: "Daily", weekly: "Weekly", monthly: "Monthly", yearly: "Yearly", seasonal: "Seasonal" }; // seasonal has no due date
 let editingBill = null;
 let payingBill = null;
 
@@ -1521,7 +1562,7 @@ const dateText = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pa
 // The due date after the one that was just paid. A shorter month ends on its last day.
 function nextDue(date, repeat) {
   const [y, m, day] = date.split("-").map(Number);
-  if (repeat === "weekly") return dateText(new Date(y, m - 1, day + 7));
+  if (repeat === "daily" || repeat === "weekly") return dateText(new Date(y, m - 1, day + (repeat === "daily" ? 1 : 7)));
   const first = new Date(y, m - 1 + (repeat === "yearly" ? 12 : 1), 1);
   return dateText(new Date(first.getFullYear(), first.getMonth(), Math.min(day, new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate())));
 }
@@ -1531,20 +1572,21 @@ function renderBills() {
   const active = data.bills.filter((b) => !b.archived);
   const unpaid = active.filter((b) => !b.paid);
   const sum = (list) => peso(list.reduce((total, b) => total + toCents(b.amount), 0) / 100);
-  const overdue = unpaid.filter((b) => b.due < today);
+  const dated = unpaid.filter((b) => b.due); // a seasonal bill has no due date, so it is never overdue or due soon
+  const overdue = dated.filter((b) => b.due < today);
   $("billsOverdue").textContent = sum(overdue);
   $("billsOverdue").className = overdue.length ? "negative" : "";
-  $("billsSoon").textContent = sum(unpaid.filter((b) => b.due >= today && b.due.startsWith(today.slice(0, 7))));
+  $("billsSoon").textContent = sum(dated.filter((b) => b.due >= today && b.due.startsWith(today.slice(0, 7))));
   $("billsPaid").textContent = sum(active.flatMap((b) => b.payments).filter((p) => p.date.startsWith(today.slice(0, 7))));
 
   listHeader(data.bills, billsArchived, "billsTitle", "Bills", "billsToggle", "addBillBtn");
   $("billHistory").hidden = billsArchived;
   $("billRows").replaceChildren();
   data.bills.filter((b) => Boolean(b.archived) === billsArchived && (billsArchived || !b.paid)) // a paid one-time bill moves to the Paid list
-    .sort((a, b) => Number(Boolean(a.paid)) - Number(Boolean(b.paid)) || a.due.localeCompare(b.due)) // soonest due first
+    .sort((a, b) => Number(Boolean(a.paid)) - Number(Boolean(b.paid)) || Number(!a.due) - Number(!b.due) || a.due.localeCompare(b.due)) // soonest due first, no due date last
     .forEach((b) => {
-      const late = !b.paid && b.due < today;
-      const { row, cell } = addRow("billRows", [showDate(b.due) + (late ? " (overdue)" : ""), b.name,
+      const late = !b.paid && b.due !== "" && b.due < today;
+      const { row, cell } = addRow("billRows", [b.due ? showDate(b.due) + (late ? " (overdue)" : "") : "No due date", b.name,
         b.paid ? "Paid" : peso(Number(b.amount)), REPEATS[b.repeat], b.note || ""]);
       row.className = late ? "overdue" : "";
       row.cells[2].className = b.paid ? "debt-paid" : "debt-amount unpaid"; // bold white
@@ -1567,11 +1609,21 @@ function renderBills() {
       wrapText(row.cells[3], "note-cell");
       if (latest) {
         cell.append(actionButton("Undo", "small delete", () => ask("Undo payment?",
-          "The payment of " + peso(Number(p.amount)) + " for " + b.name + " will be removed, and the bill is due again on " + showDate(p.for) + ".",
-          "Undo", true, changeItem("bills", JSON.stringify(b), (list, i) => {
-            list[i].due = list[i].payments.pop().for;
-            delete list[i].paid;
-          }))));
+          "The payment of " + peso(Number(p.amount)) + " for " + b.name + " will be removed" +
+            (p.for ? ", and the bill is due again on " + showDate(p.for) : "") + (p.entry ? ". Its withdrawal in Savings is archived too" : "") + ".",
+          "Undo", true, (d) => {
+            let undone;
+            changeItem("bills", JSON.stringify(b), (list, i) => {
+              undone = list[i].payments.pop();
+              list[i].due = undone.for;
+              delete list[i].paid;
+            })(d);
+            const taken = undone.entry && d.entries.find((e) => e.billPay === undone.entry); // paid from savings
+            if (taken) {
+              taken.archived = true;
+              delete taken.billPay;
+            }
+          })));
         // a one-time bill that is done can only be archived from here
         if (b.paid) cell.append(...archiveButtons("bills", b, "The bill " + b.name + " (" + peso(Number(b.amount)) + ")"));
       }
@@ -1586,16 +1638,25 @@ function openBill(bill) {
   $("billAmount").value = bill ? bill.amount : "";
   $("billDue").value = bill ? bill.due : todayText();
   $("billRepeat").value = bill ? bill.repeat : "monthly";
+  showBillDue();
   $("billNote").value = bill ? bill.note || "" : "";
   $("billError").textContent = "";
   $("billDialog").showModal();
 }
 
+// A seasonal bill has no due date to fill in
+function showBillDue() {
+  const seasonal = $("billRepeat").value === "seasonal";
+  $("billDueRow").hidden = seasonal;
+  $("billDue").required = !seasonal;
+}
+$("billRepeat").addEventListener("change", showBillDue);
+
 $("billForm").onsubmit = async (event) => {
   event.preventDefault();
   const fields = {
-    name: $("billName").value.trim(), amount: Number($("billAmount").value), due: $("billDue").value,
-    repeat: $("billRepeat").value, note: $("billNote").value.trim(),
+    name: $("billName").value.trim(), amount: Number($("billAmount").value),
+    due: $("billRepeat").value === "seasonal" ? "" : $("billDue").value, repeat: $("billRepeat").value, note: $("billNote").value.trim(),
   };
   const change = editingBill
     ? changeItem("bills", editingBill, (list, i) => (list[i] = { ...list[i], ...fields }))
@@ -1606,10 +1667,12 @@ $("billForm").onsubmit = async (event) => {
 
 function openBillPay(bill) {
   payingBill = JSON.stringify(bill);
-  $("billPayInfo").textContent = bill.name + ", due " + showDate(bill.due) + (bill.repeat === "none" ? "." : ". It then moves to the next due date.");
+  $("billPayInfo").textContent = bill.name + (bill.due ? ", due " + showDate(bill.due) : ", no due date") +
+    (bill.repeat === "none" ? "." : bill.due ? ". It then moves to the next due date." : ". It stays on the list for the next time.");
   $("billPayDate").value = todayText();
   $("billPayAmount").value = bill.amount;
-  $("billPayNote").value = "";
+  $("billPayNote").value = bill.note || ""; // the bill's note comes along, and can be changed
+  $("billFromSavings").checked = false;
   $("billPayError").textContent = "";
   $("billPayDialog").showModal();
 }
@@ -1619,12 +1682,20 @@ $("billPayForm").onsubmit = async (event) => {
   const payment = {
     date: $("billPayDate").value, amount: Number($("billPayAmount").value), note: $("billPayNote").value.trim(), added: Date.now(),
   };
-  const change = changeItem("bills", payingBill, (list, i) => {
-    const bill = list[i];
-    bill.payments.push({ ...payment, for: bill.due });
-    if (bill.repeat === "none") bill.paid = true;
-    else bill.due = nextDue(bill.due, bill.repeat);
-  });
+  const fromSavings = $("billFromSavings").checked;
+  const change = (d) => {
+    changeItem("bills", payingBill, (list, i) => {
+      const bill = list[i];
+      const pay = { ...payment, for: bill.due };
+      if (fromSavings) { // also a withdrawal in Savings, tied to this payment so Undo can take it back
+        pay.entry = newLink();
+        d.entries.push({ date: payment.date, type: "OUT", amount: payment.amount, where: bill.name, note: payment.note, billPay: pay.entry });
+      }
+      bill.payments.push(pay);
+      if (bill.repeat === "none") bill.paid = true;
+      else if (bill.due) bill.due = nextDue(bill.due, bill.repeat);
+    })(d);
+  };
   if (await save(change)) $("billPayDialog").close();
   else $("billPayError").textContent = $("status").textContent;
 };

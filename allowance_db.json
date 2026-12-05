@@ -334,35 +334,19 @@
   ],
   "bills": [
     {
-      "name": "Discord",
-      "amount": 264,
-      "due": "2026-12-05",
-      "repeat": "monthly",
-      "note": "Nitro",
-      "payments": []
-    },
-    {
-      "name": "Arknights: Endfield",
-      "amount": 649,
-      "due": "2027-01-05",
-      "repeat": "monthly",
-      "note": "Battle Pass",
-      "payments": [
-        {
-          "date": "2026-12-05",
-          "amount": 649,
-          "note": "",
-          "added": 1796448521721,
-          "for": "2026-12-05"
-        }
-      ]
-    },
-    {
       "name": "Test",
       "amount": 250,
       "due": "2026-12-04",
       "repeat": "monthly",
       "note": "",
+      "payments": []
+    },
+    {
+      "name": "Electricity",
+      "amount": 999,
+      "due": "2026-12-05",
+      "repeat": "monthly",
+      "note": "zap zap",
       "payments": []
     }
   ]
