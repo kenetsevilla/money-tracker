@@ -92,6 +92,29 @@
       "where": "Allowance",
       "note": "",
       "archived": true
+    },
+    {
+      "date": "2026-12-05",
+      "type": "IN",
+      "amount": 10000,
+      "where": "Stolen",
+      "note": ""
+    },
+    {
+      "date": "2026-12-05",
+      "type": "OUT",
+      "amount": 100,
+      "where": "Debt",
+      "note": "some garbage",
+      "debtPay": "mxaitvsggnxjsk"
+    },
+    {
+      "date": "2026-12-05",
+      "type": "OUT",
+      "amount": 646,
+      "where": "Debt",
+      "note": "hell yeah",
+      "debtPay": "mxaiuj3difwxfz"
     }
   ],
   "debts": [
@@ -126,6 +149,18 @@
         {
           "date": "2026-11-29",
           "amount": 1
+        },
+        {
+          "date": "2026-12-05",
+          "amount": 100,
+          "note": "",
+          "entry": "mxaitvsggnxjsk"
+        },
+        {
+          "date": "2026-12-05",
+          "amount": 646,
+          "note": "hell yeah",
+          "entry": "mxaiuj3difwxfz"
         }
       ]
     },

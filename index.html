@@ -86,7 +86,7 @@
         <section id="paidSection" class="card table-wrap">
           <div class="card-head"><h2>Fully paid</h2></div>
           <table>
-            <thead><tr><th>Date borrowed</th><th>Type</th><th>Person</th><th>Amount</th><th>Remaining</th><th>Note</th><th></th></tr></thead>
+            <thead><tr><th>Date borrowed</th><th>Type</th><th>Person</th><th>Amount</th><th>Note</th><th></th></tr></thead>
             <tbody id="paidRows"></tbody>
           </table>
         </section>
@@ -256,6 +256,7 @@
       <input id="payAmount" type="number" min="0.01" step="0.01" placeholder="Amount paid" aria-label="Amount paid" required>
       <input id="payDate" type="date" aria-label="Payment date" required>
       <input id="payNote" placeholder="Note (optional)" aria-label="Payment note">
+      <label class="check"><input id="payFromSavings" type="checkbox"> <span id="payFromSavingsText">Take this from savings</span></label>
       <button>Add payment</button>
     </form>
     <ul id="payList"></ul>

@@ -1,7 +1,7 @@
 // Database format (any .json file the app opens or creates):
 //   {
 //     "goal": 30000, "goalNote": "Laptop",
-//     "entries":   [{ "date", "type": "IN" | "OUT", "amount", "where", "note", "billPay" (set when a bill was paid from savings) }],
+//     "entries":   [{ "date", "type": "IN" | "OUT", "amount", "where", "note", "billPay" / "debtPay" (set when a bill or debt payment made it) }],
 //     "debts":     [{ "type": "OWE" | "OWED", "person", "amount", "date", "due", "note",
 //                     "payments": [{ "date", "amount", "note" }] }],
 //     "allowance": [{ "start", "end", "note",
@@ -78,6 +78,7 @@ function parse(text) {
     if (e.archived === true) entry.archived = true;
     if (typeof e.link === "string") entry.link = e.link;
     if (typeof e.billPay === "string") entry.billPay = e.billPay; // ties it to the bill payment that made it
+    if (typeof e.debtPay === "string") entry.debtPay = e.debtPay; // ...or to the debt payment
     return entry;
   });
   // A new database has no debts or allowance yet
@@ -746,7 +747,7 @@ $("entryForm").onsubmit = async (event) => {
   };
   const change = (d) => {
     let saved = entry;
-    if (editing) changeItem("entries", editing, (list, i) => (saved = list[i] = { ...entry, link: list[i].link, billPay: list[i].billPay }))(d);
+    if (editing) changeItem("entries", editing, (list, i) => (saved = list[i] = { ...entry, link: list[i].link, billPay: list[i].billPay, debtPay: list[i].debtPay }))(d);
     else d.entries.push(entry);
     syncTransfer(d, saved);
   };
@@ -964,11 +965,11 @@ function renderDebts() {
       const { row, cell } = addRow(paid ? "paidRows" : "debtRows", [
         paid ? showDate(d.date) : d.due ? showDate(d.due) + (overdue ? " (overdue)" : "") : "No due date",
         d.type === "OWE" ? "I owe" : "Owes me", d.person,
-        peso(Number(d.amount)), left > 0 ? (d.type === "OWE" ? "−" : "+") + peso(left / 100) : "Paid", d.note || ""]);
+        peso(Number(d.amount)), ...(paid ? [] : [left > 0 ? (d.type === "OWE" ? "−" : "+") + peso(left / 100) : "Paid"]), d.note || ""]);
       row.cells[3].className = left > 0 ? "debt-amount unpaid" : "debt-amount";
       wrapText(row.cells[2], "name-cell");
-      wrapText(row.cells[5], "note-cell");
-      row.cells[4].className = left <= 0 ? "debt-paid" : d.type === "OWE" ? "debt-left" : "debt-coming";
+      wrapText(row.cells[paid ? 4 : 5], "note-cell");
+      if (!paid) row.cells[4].className = left <= 0 ? "debt-paid" : d.type === "OWE" ? "debt-left" : "debt-coming";
       if (overdue) row.className = "overdue";
       cell.append(actionButton(left > 0 && !d.archived ? "Pay" : "Payments", "small", () => openPayments(d)));
       if (!d.archived) cell.append(actionButton("Edit", "small", () => openDebt(d)));
@@ -1018,6 +1019,9 @@ function openPayments(debt) {
   $("payAmount").max = (left / 100).toFixed(2); // cannot pay more than what is left
   $("payDate").value = todayText();
   $("payNote").value = "";
+  $("payFromSavings").checked = false;
+  // paying a debt takes money out of savings; being paid back puts it in
+  $("payFromSavingsText").textContent = debt.type === "OWE" ? "Take this from savings" : "Put this into savings";
   $("payError").textContent = "";
   $("payList").replaceChildren(...debt.payments.map((p, index) => {
     const item = document.createElement("li");
@@ -1032,8 +1036,16 @@ function openPayments(debt) {
     item.append(info);
     if (!debt.archived) item.append(actionButton("Remove", "small delete", () => {
       const position = data.debts.findIndex((x) => JSON.stringify(x) === payingDebt);
-      ask("Remove payment?", "The payment of " + text + " will be removed.", "Remove", true,
-        changeItem("debts", payingDebt, (list, i) => list[i].payments.splice(index, 1)),
+      ask("Remove payment?", "The payment of " + text + " will be removed." + (p.entry ? " Its entry in Savings is archived too." : ""), "Remove", true,
+        (d) => {
+          let removed;
+          changeItem("debts", payingDebt, (list, i) => { [removed] = list[i].payments.splice(index, 1); })(d);
+          const taken = removed.entry && d.entries.find((e) => e.debtPay === removed.entry);
+          if (taken) {
+            taken.archived = true;
+            delete taken.debtPay;
+          }
+        },
         () => openPayments(data.debts[position])); // refresh the list underneath
     }));
     return item;
@@ -1045,7 +1057,17 @@ function openPayments(debt) {
 $("payForm").onsubmit = async (event) => {
   event.preventDefault();
   const payment = { date: $("payDate").value, amount: Number($("payAmount").value), note: $("payNote").value.trim() };
-  const change = changeItem("debts", payingDebt, (list, i) => list[i].payments.push(payment));
+  const fromSavings = $("payFromSavings").checked;
+  const change = (d) => {
+    changeItem("debts", payingDebt, (list, i) => {
+      if (fromSavings) { // also an entry in Savings, tied to this payment so removing it takes the entry back
+        payment.entry = newLink();
+        d.entries.push({ date: payment.date, type: list[i].type === "OWE" ? "OUT" : "IN", amount: payment.amount, where: "Debt",
+          note: payment.note || list[i].note || "", debtPay: payment.entry });
+      }
+      list[i].payments.push(payment);
+    })(d);
+  };
   if (await save(change)) $("payDialog").close();
   else $("payError").textContent = $("status").textContent;
 };
