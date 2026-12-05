@@ -1564,8 +1564,9 @@ function openExpense(expense) {
   const budget = data.budgets.find((b) => b.month === budgetMonth);
   const names = budget.categories.map((c) => c.name);
   if (expense && !names.includes(expense.category)) names.push(expense.category);
-  if (!expense && budget.allowanceLinked && hasAllowance()) names.push("Allowance"); // taken from the allowance bank
-  $("expenseCategory").replaceChildren(...names.sort((a, b) => a.localeCompare(b)).map((n) => new Option(n, n)));
+  names.sort((a, b) => a.localeCompare(b));
+  if (!expense && budget.allowanceLinked && hasAllowance()) names.push("Allowance"); // taken from the allowance bank, never the first pick
+  $("expenseCategory").replaceChildren(...names.map((n) => new Option(n, n)));
   if (expense) $("expenseCategory").value = expense.category;
   // Dates stay inside the month shown, so the new expense appears right here
   const first = budgetMonth + "-01";
@@ -1580,6 +1581,19 @@ function openExpense(expense) {
   $("expenseDialog").showModal();
 }
 
+// Choosing Allowance swaps this form for the allowance's own Spend form, keeping what was already typed
+$("expenseCategory").addEventListener("change", () => {
+  if ($("expenseCategory").value !== "Allowance" || editingExpense !== null) return;
+  const { value: date } = $("expenseDate");
+  const amount = $("expenseAmount").value;
+  const note = $("expenseNote").value;
+  $("expenseDialog").close();
+  openMove(transferPeriod(data, date), "OUT");
+  $("allowDate").value = date;
+  $("allowAmount").value = amount;
+  $("allowNote").value = note;
+});
+
 $("expenseForm").onsubmit = async (event) => {
   event.preventDefault();
   const month = budgetMonth;
@@ -1588,13 +1602,9 @@ $("expenseForm").onsubmit = async (event) => {
     amount: Number($("expenseAmount").value), note: $("expenseNote").value.trim(), added: Date.now(),
   };
   const owner = (d) => monthBudget(d, month);
-  // An expense in the Allowance category is spending from the bank, so it is recorded there
   const change = editingExpense
     ? changeItem("expenses", editingExpense, (list, i) => (list[i] = { ...expense, added: list[i].added }), owner)
-    : expense.category === "Allowance"
-      ? (d) => transferPeriod(d, expense.date).transactions.push(
-          { date: expense.date, type: "OUT", amount: expense.amount, what: expense.note || "Expense", note: "", added: expense.added })
-      : (d) => owner(d).expenses.push(expense);
+    : (d) => owner(d).expenses.push(expense);
   if (await save(change)) $("expenseDialog").close();
   else $("expenseError").textContent = $("status").textContent;
 };
