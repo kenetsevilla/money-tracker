@@ -45,6 +45,14 @@
       "where": "Allowance",
       "note": "Second test",
       "link": "mx9z2zuwcpwaas"
+    },
+    {
+      "date": "2026-12-05",
+      "type": "IN",
+      "amount": 1234,
+      "where": "Allowance",
+      "note": "",
+      "archived": true
     }
   ],
   "debts": [
@@ -236,8 +244,7 @@
           "what": "ff",
           "note": "fff"
         }
-      ],
-      "archived": true
+      ]
     },
     {
       "start": "2026-11-29",
@@ -315,8 +322,17 @@
           "amount": 60,
           "what": "ff",
           "note": ""
+        },
+        {
+          "date": "2026-11-29",
+          "type": "OUT",
+          "amount": 42,
+          "what": "Transfer to Dec 5, 2026 – Dec 24, 2026",
+          "note": "",
+          "added": 1796450637834
         }
-      ]
+      ],
+      "archived": true
     },
     {
       "start": "2026-11-12",
@@ -354,6 +370,13 @@
           "added": 1796448549128
         }
       ]
+    },
+    {
+      "start": "2026-12-05",
+      "end": "2026-12-05",
+      "note": "",
+      "transactions": [],
+      "archived": true
     }
   ],
   "budgets": [
@@ -384,6 +407,14 @@
           "category": "Game",
           "amount": 9999,
           "note": "",
+          "archived": true
+        },
+        {
+          "date": "2026-12-05",
+          "category": "Game",
+          "amount": 1234,
+          "note": "",
+          "added": 1796450673188,
           "archived": true
         }
       ]
