@@ -266,6 +266,14 @@
           "note": "Second test",
           "link": "mx9z2zuwcpwaas",
           "added": 1796448549128
+        },
+        {
+          "date": "2026-12-05",
+          "type": "OUT",
+          "amount": 251,
+          "what": "Food",
+          "note": "",
+          "added": 1796464696456
         }
       ]
     },
