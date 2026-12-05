@@ -1665,7 +1665,7 @@ function renderBills() {
     .sort((x, y) => (y.p.added || 0) - (x.p.added || 0))
     .forEach(({ b, p, latest }) => {
       const { row, cell } = addRow("billPaidRows", [showDate(p.date), b.name, peso(Number(p.amount)), p.via || "—", p.note || ""]);
-      row.cells[2].className = "debt-paid";
+      row.cells[2].className = "debt-amount";
       wrapText(row.cells[1], "name-cell");
       wrapText(row.cells[4], "note-cell");
       if (latest) {

@@ -422,10 +422,19 @@
     {
       "name": "Test",
       "amount": 250,
-      "due": "2026-12-04",
+      "due": "2026-12-05",
       "repeat": "monthly",
       "note": "test bills",
-      "payments": []
+      "payments": [
+        {
+          "date": "2026-12-05",
+          "amount": 250,
+          "note": "test bills",
+          "added": 1796484670888,
+          "via": "TEst",
+          "for": "2026-12-04"
+        }
+      ]
     },
     {
       "name": "Electricity",

@@ -397,7 +397,7 @@
       <input id="billPayDate" type="date" aria-label="Date paid" required>
       <input id="billPayAmount" type="number" min="0.01" step="0.01" placeholder="Amount paid" aria-label="Amount paid" required>
       <div class="combo">
-        <input id="billPayVia" role="combobox" aria-label="Paid via" aria-controls="billPayViaList" aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="Paid via (e.g. Cash, Debit Card)">
+        <input id="billPayVia" role="combobox" aria-label="Paid via" aria-controls="billPayViaList" aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="Paid via (e.g. Cash, Debit Card)" required pattern=".*\S.*" title="Please fill out this field">
         <button id="billPayViaToggle" class="combo-toggle" type="button" aria-label="Show saved ways to pay" tabindex="-1"></button>
         <ul id="billPayViaList" class="listbox" role="listbox" hidden></ul>
       </div>
