@@ -31,7 +31,6 @@ let allowArchived = false;
 let expenseArchived = false;
 let billsArchived = false;
 let archiveMonth = ""; // which month's archive of the savings history is shown ("" = all)
-let historyMonth = ""; // the month of the savings history on show (the current month once a file is loaded)
 let editing = null; // the entry being edited, or null when adding
 
 const $ = (id) => document.getElementById(id);
@@ -167,7 +166,6 @@ function showLoaded() {
   loaded = true;
   showArchived = debtArchived = allowArchived = expenseArchived = billsArchived = false;
   archiveMonth = "";
-  historyMonth = todayText().slice(0, 7);
   render();
   $("gearBtn").hidden = false;
   showCurrent(serverMode ? serverName : fileHandle ? fileHandle.name : openName || "savings_db.json");
@@ -284,8 +282,6 @@ function renderArchiveMonths() {
   $("archiveMonth").value = archiveMonth;
   $("archiveMonthBox").hidden = !showArchived || months.length === 0;
 }
-$("historyPrev").onclick = () => { historyMonth = shiftMonth(historyMonth, -1); render(); };
-$("historyNext").onclick = () => { historyMonth = shiftMonth(historyMonth, 1); render(); };
 $("archiveMonth").onchange = () => {
   archiveMonth = $("archiveMonth").value;
   render();
@@ -316,62 +312,105 @@ function render() {
   $("archiveToggle").textContent = showArchived ? "Back to history" : "Archived (" + archivedCount + ")";
   $("addBtn").hidden = showArchived;
 
-  // The history shows one month at a time, by the date of each entry
-  const dates = data.entries.filter((e) => !e.archived).map((e) => e.date.slice(0, 7));
-  const first = [...dates, todayText().slice(0, 7)].sort()[0];
-  const last = [...dates, todayText().slice(0, 7)].sort().at(-1);
-  $("historyMonth").textContent = monthName(historyMonth);
-  $("historyPrev").disabled = historyMonth <= first;
-  $("historyNext").disabled = historyMonth >= last;
-  $("historyNav").hidden = showArchived;
-
   $("rows").replaceChildren();
-  data.entries.filter((e) => Boolean(e.archived) === showArchived &&
-    (showArchived ? !archiveMonth || (e.archivedAt || "earlier") === archiveMonth : e.date.slice(0, 7) === historyMonth))
-    .reverse() // newest added on top
-    .forEach((e) => {
-      const row = $("rows").insertRow();
-      row.className = e.type === "IN" ? "in" : "out";
-      const kind = e.type === "IN" ? "Deposit" : "Withdraw";
-      [showDate(e.date), kind, (e.type === "IN" ? "+" : "−") + peso(e.amount), e.where, e.note]
-        .forEach((value) => (row.insertCell().textContent = value));
-
-      wrapText(row.cells[3], "name-cell");
-      wrapText(row.cells[4], "note-cell");
-      const summary = kind + " of " + peso(e.amount) + " on " + showDate(e.date);
-      const key = JSON.stringify(e);
-      // A withdrawal to the allowance is archived, restored or deleted together with its allowance record
-      const edit = (apply) => (d) => changeItem("entries", key, (list, i) => {
-        const entry = list[i];
-        apply(list, i);
-        syncTransfer(d, entry);
-      })(d);
-      const cell = row.insertCell();
-      cell.className = "row-actions";
-      if (!showArchived) {
-        cell.append(actionButton("Edit", "small", () => openEntry(e)),
-          actionButton("Archive", "small", () => ask("Archive entry?",
-          summary + " will be hidden and no longer counted in your balance." +
-          (e.link ? " The matching amount in your allowance is removed too." : ""), "Archive", false,
-          edit((list, i) => {
-            list[i].archived = true;
-            list[i].archivedAt = todayText().slice(0, 7);
-          }))));
-      } else {
-        cell.append(
-          actionButton("Unarchive", "small", () => ask("Unarchive entry?",
-            summary + " will return to your history and balance." +
-            (isTransfer({ ...e, archived: false }) ? " The matching amount in your allowance is restored too." : ""), "Unarchive", false,
-            edit((list, i) => {
-              delete list[i].archived;
-              delete list[i].archivedAt;
-            }))),
-          actionButton("Delete", "small delete", () => ask("Delete permanently?",
-            summary + " will be deleted. This cannot be undone.", "Delete", true,
-            edit((list, i) => list.splice(i, 1)))));
-      }
-    });
+  const list = data.entries.filter((e) => Boolean(e.archived) === showArchived &&
+    (!showArchived || !archiveMonth || (e.archivedAt || "earlier") === archiveMonth))
+    .reverse(); // newest added on top
+  // The history card shows only the newest few; View all has the rest
+  list.slice(0, showArchived ? list.length : RECENT).forEach((e) => entryRow($("rows"), e, showArchived));
+  $("viewAllBtn").hidden = showArchived || list.length <= RECENT;
+  $("viewAllBtn").textContent = "View all (" + list.length + ")";
+  renderAll();
 }
+
+function entryRow(tbody, e, archived) {
+  const row = tbody.insertRow();
+  row.className = e.type === "IN" ? "in" : "out";
+  const kind = e.type === "IN" ? "Deposit" : "Withdraw";
+  [showDate(e.date), kind, (e.type === "IN" ? "+" : "−") + peso(e.amount), e.where, e.note]
+    .forEach((value) => (row.insertCell().textContent = value));
+
+  wrapText(row.cells[3], "name-cell");
+  wrapText(row.cells[4], "note-cell");
+  const summary = kind + " of " + peso(e.amount) + " on " + showDate(e.date);
+  const key = JSON.stringify(e);
+  // A withdrawal to the allowance is archived, restored or deleted together with its allowance record
+  const edit = (apply) => (d) => changeItem("entries", key, (list, i) => {
+    const entry = list[i];
+    apply(list, i);
+    syncTransfer(d, entry);
+  })(d);
+  const cell = row.insertCell();
+  cell.className = "row-actions";
+  if (!archived) {
+    cell.append(actionButton("Edit", "small", () => openEntry(e)),
+      actionButton("Archive", "small", () => ask("Archive entry?",
+      summary + " will be hidden and no longer counted in your balance." +
+      (e.link ? " The matching amount in your allowance is removed too." : ""), "Archive", false,
+      edit((list, i) => {
+        list[i].archived = true;
+        list[i].archivedAt = todayText().slice(0, 7);
+      }))));
+  } else {
+    cell.append(
+      actionButton("Unarchive", "small", () => ask("Unarchive entry?",
+        summary + " will return to your history and balance." +
+        (isTransfer({ ...e, archived: false }) ? " The matching amount in your allowance is restored too." : ""), "Unarchive", false,
+        edit((list, i) => {
+          delete list[i].archived;
+          delete list[i].archivedAt;
+        }))),
+      actionButton("Delete", "small delete", () => ask("Delete permanently?",
+        summary + " will be deleted. This cannot be undone.", "Delete", true,
+        edit((list, i) => list.splice(i, 1)))));
+  }
+}
+
+// ---- View all: a big pop-up with the whole list, a page at a time ----
+const RECENT = 5; // rows shown on a card
+const PAGE = 10; // rows on a page of the pop-up
+let allView = null; // { title, columns, items(), build(tbody, item), months }
+
+function openAll(view) {
+  allView = { ...view, page: 0, month: "" };
+  $("allTitle").textContent = view.title;
+  $("allHead").replaceChildren(...view.columns.map((name) => make("th", "", name)));
+  $("allDialog").showModal();
+  renderAll();
+}
+
+function renderAll() {
+  if (!allView || !$("allDialog").open) return;
+  const month = allView.month;
+  let items = allView.items();
+  if (allView.months) { // a month filter, when the list has dates to go by
+    const months = [...new Set(items.map(allView.months))].sort().reverse();
+    if (!months.includes(month)) allView.month = "";
+    $("allMonth").replaceChildren(new Option("All months", ""), ...months.map((m) => new Option(monthName(m), m)));
+    $("allMonth").value = allView.month;
+    items = allView.month ? items.filter((x) => allView.months(x) === allView.month) : items;
+  }
+  $("allTools").hidden = !allView.months;
+  const pages = Math.max(1, Math.ceil(items.length / PAGE));
+  allView.page = Math.min(allView.page, pages - 1);
+  $("allRows").replaceChildren();
+  items.slice(allView.page * PAGE, (allView.page + 1) * PAGE).forEach((item) => allView.build($("allRows"), item));
+  $("allPage").textContent = "Page " + (allView.page + 1) + " of " + pages + " · " + items.length + (items.length === 1 ? " record" : " records");
+  $("allPrev").disabled = allView.page === 0;
+  $("allNext").disabled = allView.page >= pages - 1;
+}
+$("allPrev").onclick = () => { allView.page--; renderAll(); };
+$("allNext").onclick = () => { allView.page++; renderAll(); };
+$("allMonth").onchange = () => { allView.month = $("allMonth").value; allView.page = 0; renderAll(); };
+$("allClose").onclick = () => { $("allDialog").close(); allView = null; };
+$("allDialog").addEventListener("close", () => { allView = null; });
+
+$("viewAllBtn").onclick = () => openAll({
+  title: "History", columns: ["Date", "Type", "Amount", "Where", "Note", ""],
+  items: () => data.entries.filter((e) => !e.archived).reverse(),
+  months: (e) => e.date.slice(0, 7),
+  build: (tbody, e) => entryRow(tbody, e, false),
+});
 
 // handle is null when the browser cannot write to the file directly
 function load(text, name, handle) {
@@ -792,11 +831,8 @@ $("entryForm").onsubmit = async (event) => {
     else d.entries.push(entry);
     syncTransfer(d, saved);
   };
-  if (await save(change)) {
-    historyMonth = entry.date.slice(0, 7); // show the month it landed in
-    $("entryDialog").close();
-    render();
-  } else $("formError").textContent = $("status").textContent; // the page behind is covered
+  if (await save(change)) $("entryDialog").close();
+  else $("formError").textContent = $("status").textContent; // the page behind is covered
 };
 
 // ---- Replace each <select> with a dropdown that looks like "Where" ----
@@ -950,8 +986,8 @@ function syncTransfer(d, entry) {
     amount: entry.amount, what: "Savings", note: entry.note, link: entry.link, added });
 }
 
-function addRow(body, values) {
-  const row = $(body).insertRow();
+function addRow(body, values) { // body is the id of a table body, or the table body itself
+  const row = (typeof body === "string" ? $(body) : body).insertRow();
   values.forEach((value) => (row.insertCell().textContent = value));
   const cell = row.insertCell();
   cell.className = "row-actions";
@@ -1514,25 +1550,43 @@ function renderBudget() {
   $("addExpenseBtn").disabled = !canAdd;
   $("addExpenseBtn").title = canAdd ? "" : "Add a category first";
   $("expenseRows").replaceChildren();
-  // Spending from the allowance is listed with the expenses; it is changed in the Allowance panel
-  const fromBank = expenseArchived || !linked ? [] : data.allowance.filter((p) => !p.archived).flatMap((p) => p.transactions)
-    .filter((m) => m.type === "OUT" && !m.transfer && m.date.startsWith(month)).reverse();
-  const items = [...budget.expenses.filter((e) => Boolean(e.archived) === expenseArchived)
+  const items = expenseItems(budget, expenseArchived);
+  items.slice(0, expenseArchived ? items.length : RECENT).forEach((item) => expenseRow($("expenseRows"), item, month));
+  $("expenseAllBtn").hidden = expenseArchived || items.length <= RECENT;
+  $("expenseAllBtn").textContent = "View all (" + items.length + ")";
+  renderAll();
+}
+
+// The month's expenses, newest added first. Spending from the allowance is listed with them; it is changed in the Allowance panel
+function expenseItems(budget, archived) {
+  const fromBank = archived || !budget.allowanceLinked ? [] : data.allowance.filter((p) => !p.archived).flatMap((p) => p.transactions)
+    .filter((m) => m.type === "OUT" && !m.transfer && m.date.startsWith(budget.month)).reverse();
+  const items = [...budget.expenses.filter((e) => Boolean(e.archived) === archived)
     .reverse() // newest added on top
     .map((e) => ({ added: e.added, e })), ...fromBank.map((m) => ({ added: m.added, m }))];
-  items.sort((a, b) => (b.added || 0) - (a.added || 0)); // newest added on top; older records without a time keep their order below
-  items.forEach(({ e, m }) => {
-    const { row, cell } = addRow("expenseRows", e
-      ? [showDate(e.date), e.category, "−" + peso(Number(e.amount)), e.note || ""]
-      : [showDate(m.date), "Allowance", "−" + peso(Number(m.amount)), m.what + (m.note ? " · " + m.note : "")]);
-    row.className = "out";
-    wrapText(row.cells[1], "name-cell");
-    wrapText(row.cells[3], "note-cell");
-    if (!e) return cell.append(make("small", "muted", "In Allowance"));
-    if (!e.archived) cell.append(actionButton("Edit", "small", () => openExpense(e)));
-    cell.append(...archiveButtons("expenses", e, "The " + peso(Number(e.amount)) + " expense for " + e.category, owner));
-  });
+  return items.sort((a, b) => (b.added || 0) - (a.added || 0)); // older records without a time keep their order below
 }
+
+function expenseRow(tbody, { e, m }, month) {
+  const { row, cell } = addRow(tbody, e
+    ? [showDate(e.date), e.category, "−" + peso(Number(e.amount)), e.note || ""]
+    : [showDate(m.date), "Allowance", "−" + peso(Number(m.amount)), m.what + (m.note ? " · " + m.note : "")]);
+  row.className = "out";
+  wrapText(row.cells[1], "name-cell");
+  wrapText(row.cells[3], "note-cell");
+  if (!e) return cell.append(make("small", "muted", "In Allowance"));
+  if (!e.archived) cell.append(actionButton("Edit", "small", () => openExpense(e)));
+  cell.append(...archiveButtons("expenses", e, "The " + peso(Number(e.amount)) + " expense for " + e.category, (d) => monthBudget(d, month)));
+}
+
+$("expenseAllBtn").onclick = () => {
+  const month = budgetMonth;
+  openAll({
+    title: "Expenses · " + monthName(month), columns: ["Date", "Category", "Amount", "Note", ""],
+    items: () => { const b = data.budgets.find((x) => x.month === month); return b ? expenseItems(b, false) : []; },
+    build: (tbody, item) => expenseRow(tbody, item, month),
+  });
+};
 
 $("monthPrev").onclick = () => { budgetMonth = shiftMonth(budgetMonth, -1); renderBudget(); };
 $("monthNext").onclick = () => { budgetMonth = shiftMonth(budgetMonth, 1); renderBudget(); };
@@ -1774,8 +1828,8 @@ function openBillPay(bill) {
   $("billPayDate").value = todayText();
   $("billPayAmount").value = bill.amount;
   $("billPayNote").value = bill.note || ""; // the bill's note comes along, and can be changed
-  $("billFromSavings").checked = false;
-  setLocked($("billPayVia"), false, "");
+  $("billFromSavings").checked = true; // most bills are paid from savings, so this starts ticked
+  setLocked($("billPayVia"), true, "Savings");
   closeViaPlaces();
   $("billPayError").textContent = "";
   $("billPayDialog").showModal();
@@ -1824,6 +1878,7 @@ styleSelect($("billRepeat"), "Repeat");
 
 styleSelect($("debtType"), "Debt type");
 styleSelect($("archiveMonth"), "Month archived");
+styleSelect($("allMonth"), "Month");
 styleSelect($("allowType"), "Type");
 showView(location.hash.slice(1));
 

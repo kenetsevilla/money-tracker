@@ -55,11 +55,7 @@
       <section class="card table-wrap">
         <div class="card-head">
           <h2 id="historyTitle">History</h2>
-          <div id="historyNav" class="history-nav">
-            <button id="historyPrev" class="toggle" type="button" aria-label="Previous month">‹</button>
-            <strong id="historyMonth"></strong>
-            <button id="historyNext" class="toggle" type="button" aria-label="Next month">›</button>
-          </div>
+          <button id="viewAllBtn" class="toggle" type="button" aria-haspopup="dialog" hidden>View all</button>
           <div id="archiveMonthBox" hidden><select id="archiveMonth" aria-label="Month archived"></select></div>
           <button id="archiveToggle" class="toggle" type="button">Archived (0)</button>
           <button id="addBtn" class="add" type="button" aria-haspopup="dialog">+ Add entry</button>
@@ -145,6 +141,7 @@
           <section class="card table-wrap">
             <div class="card-head">
               <h2 id="expenseTitle">Expenses</h2>
+              <button id="expenseAllBtn" class="toggle" type="button" aria-haspopup="dialog" hidden>View all</button>
               <button id="expenseToggle" class="toggle" type="button">Archived (0)</button>
               <button id="addExpenseBtn" class="add" type="button" aria-haspopup="dialog">+ Add expense</button>
             </div>
@@ -348,6 +345,25 @@
       <button id="expenseSubmit">Add</button>
     </form>
     <p id="expenseError" class="error" role="alert"></p>
+  </dialog>
+
+  <dialog id="allDialog" aria-labelledby="allTitle">
+    <div class="card-head">
+      <h2 id="allTitle">View all</h2>
+      <button id="allClose" class="close" type="button" aria-label="Close">✕</button>
+    </div>
+    <div id="allTools" hidden><select id="allMonth" aria-label="Month"></select></div>
+    <div class="all-scroll">
+      <table>
+        <thead><tr id="allHead"></tr></thead>
+        <tbody id="allRows"></tbody>
+      </table>
+    </div>
+    <div class="pager">
+      <button id="allPrev" class="toggle" type="button" aria-label="Previous page">‹</button>
+      <span id="allPage"></span>
+      <button id="allNext" class="toggle" type="button" aria-label="Next page">›</button>
+    </div>
   </dialog>
 
   <dialog id="viewDialog" aria-labelledby="viewDialogTitle">
