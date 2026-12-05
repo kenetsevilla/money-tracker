@@ -1134,9 +1134,9 @@ function periodBox(p, expanded = false) {
       (m.type === "IN" ? "+" : "−") + peso(Number(m.amount)));
     item.append(info, amount);
     if (!expanded) { // records are changed inside View, not on the container
-    } else if (m.transfer) { // moved between periods: undoing it from either side removes both and brings the old period back
+    } else if (m.transfer) { // moved between periods: undoing it from either side removes both (a period archived by an earlier version comes back too)
       item.append(actionButton("✕", "small delete", () => ask("Undo transfer?",
-        "Both sides of this transfer are removed and the earlier period returns to the list.", "Undo", true,
+        "Both sides of this transfer are removed and the earlier period gets its money back.", "Undo", true,
         (d) => d.allowance.forEach((x) => {
           const source = x.transactions.some((t) => t.transfer === m.transfer && t.type === "OUT");
           x.transactions = x.transactions.filter((t) => t.transfer !== m.transfer);
@@ -1168,7 +1168,7 @@ function periodBox(p, expanded = false) {
   if (daysOver > 0 && left > 0 && !p.archived) { // what is left moves on to an active period
     const move = actionButton("Transfer funds", "small transfer", () => {
       if (active.length > 1) return openTransfer(p, left, active);
-      ask("Transfer funds?", peso(left / 100) + " will move to " + periodName(active[0]) + ", and " + periodName(p) + " will be archived.",
+      ask("Transfer funds?", peso(left / 100) + " will move to " + periodName(active[0]) + ".",
         "Transfer", false, transferFunds(key, JSON.stringify(active[0])));
     });
     move.disabled = active.length === 0;
@@ -1208,7 +1208,7 @@ function renderAllowance() {
 
 // The big view of one period, kept up to date while it is open
 let viewing = -1; // position of that period in the list
-// Moves what is left of an ended period into an active one, then archives the ended one
+// Moves what is left of an ended period into an active one
 function transferFunds(fromKey, toKey) {
   return (d) => {
     const today = todayText();
@@ -1221,15 +1221,13 @@ function transferFunds(fromKey, toKey) {
     const transfer = newLink();
     from.transactions.push({ date: from.end, type: "OUT", amount, what: "Transferred funds", note: "to " + periodName(to), added, transfer });
     to.transactions.push({ date: today, type: "IN", amount, what: "Transferred funds", note: "from " + periodName(from), added, transfer });
-    from.archived = true;
   };
 }
 
 let transferring = null;
 function openTransfer(period, left, active) {
   transferring = JSON.stringify(period);
-  $("transferInfo").textContent = peso(left / 100) + " from " + periodName(period) + " will move to the period you choose. " +
-    periodName(period) + " is archived afterwards.";
+  $("transferInfo").textContent = peso(left / 100) + " from " + periodName(period) + " will move to the period you choose.";
   $("transferTo").replaceChildren(...active.map((x) => new Option(periodName(x), JSON.stringify(x))));
   $("transferError").textContent = "";
   $("transferDialog").showModal();

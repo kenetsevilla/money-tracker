@@ -320,6 +320,15 @@
           "amount": 2500,
           "what": "f",
           "note": "f"
+        },
+        {
+          "date": "2026-11-29",
+          "type": "OUT",
+          "amount": 50,
+          "what": "Transferred funds",
+          "note": "to Dec 5, 2026 – Dec 6, 2026",
+          "added": 1796486438644,
+          "transfer": "mxaln3lg9i3fk5"
         }
       ]
     },
@@ -370,9 +379,19 @@
     },
     {
       "start": "2026-12-05",
-      "end": "2026-12-05",
+      "end": "2026-12-06",
       "note": "",
-      "transactions": []
+      "transactions": [
+        {
+          "date": "2026-12-06",
+          "type": "IN",
+          "amount": 50,
+          "what": "Transferred funds",
+          "note": "from Nov 29, 2026 – Nov 29, 2026",
+          "added": 1796486438644,
+          "transfer": "mxaln3lg9i3fk5"
+        }
+      ]
     }
   ],
   "budgets": [
