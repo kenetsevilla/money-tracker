@@ -17,6 +17,7 @@
 
 /* Keep the page from shifting sideways when its scrollbar appears */
 html { scrollbar-gutter: stable; background: #0b0812; }
+html:has(dialog[open]) { overflow: hidden; } /* the page behind a pop-up stays put */
 
 body {
   margin: 0;
@@ -152,7 +153,10 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 #archiveMonthBox { min-width: 170px; }
 /* View all: a big pop-up where only the table scrolls */
 #allDialog[open] { display: flex; flex-direction: column; width: min(1000px, calc(100% - 32px)); max-height: calc(100vh - 48px); }
-#allTools { margin-bottom: 12px; max-width: 220px; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; margin-bottom: 14px; }
+.filters #fSearch { grid-column: 1 / -1; }
+.filters label { display: grid; gap: 4px; font-size: 0.75rem; color: var(--muted); }
+.filters > div { min-width: 0; }
 .all-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 14px; color: var(--muted); font-size: 0.9rem; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 18px; margin-bottom: 18px; }

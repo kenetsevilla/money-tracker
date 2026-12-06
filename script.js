@@ -369,46 +369,83 @@ function entryRow(tbody, e, archived) {
 // ---- View all: a big pop-up with the whole list, a page at a time ----
 const RECENT = 5; // rows shown on a card
 const PAGE = 10; // rows on a page of the pop-up
-let allView = null; // { title, columns, items(), build(tbody, item), months }
+let allView = null; // { title, columns, items(), build(tbody, item), date, amount, place, text, type?, placeLabel, page }
+const noFilters = () => ({ q: "", from: "", to: "", type: "", min: "", max: "", place: "" });
 
 function openAll(view) {
-  allView = { ...view, page: 0, month: "" };
+  allView = { ...view, page: 0, filters: noFilters() };
   $("allTitle").textContent = view.title;
   $("allHead").replaceChildren(...view.columns.map((name) => make("th", "", name)));
+  $("fTypeBox").hidden = !view.type; // only lists that have deposits and withdrawals
+  showFilters();
   $("allDialog").showModal();
   renderAll();
 }
 
+// Puts the filter values back into their boxes
+function showFilters() {
+  const f = allView.filters;
+  $("fSearch").value = f.q;
+  $("fFrom").value = f.from;
+  $("fTo").value = f.to;
+  $("fType").value = f.type;
+  $("fMin").value = f.min;
+  $("fMax").value = f.max;
+}
+
+function matchesFilters(view, f, item) {
+  const date = view.date(item);
+  const amount = view.amount(item);
+  return (!f.from || date >= f.from) && (!f.to || date <= f.to) &&
+    (f.min === "" || amount >= Number(f.min)) && (f.max === "" || amount <= Number(f.max)) &&
+    (!f.type || view.type(item) === f.type) && (!f.place || view.place(item) === f.place) &&
+    (!f.q.trim() || view.text(item).toLowerCase().includes(f.q.trim().toLowerCase()));
+}
+
 function renderAll() {
   if (!allView || !$("allDialog").open) return;
-  const month = allView.month;
-  let items = allView.items();
-  if (allView.months) { // a month filter, when the list has dates to go by
-    const months = [...new Set(items.map(allView.months))].sort().reverse();
-    if (!months.includes(month)) allView.month = "";
-    $("allMonth").replaceChildren(new Option("All months", ""), ...months.map((m) => new Option(monthName(m), m)));
-    $("allMonth").value = allView.month;
-    items = allView.month ? items.filter((x) => allView.months(x) === allView.month) : items;
-  }
-  $("allTools").hidden = !allView.months;
+  const all = allView.items();
+  const places = [...new Set(all.map(allView.place))].sort((a, b) => a.localeCompare(b));
+  if (!places.includes(allView.filters.place)) allView.filters.place = "";
+  $("fPlace").replaceChildren(new Option("All " + allView.placeLabel.toLowerCase(), ""), ...places.map((p) => new Option(p, p)));
+  $("fPlace").value = allView.filters.place;
+  const items = all.filter((item) => matchesFilters(allView, allView.filters, item));
   const pages = Math.max(1, Math.ceil(items.length / PAGE));
   allView.page = Math.min(allView.page, pages - 1);
   $("allRows").replaceChildren();
   items.slice(allView.page * PAGE, (allView.page + 1) * PAGE).forEach((item) => allView.build($("allRows"), item));
-  $("allPage").textContent = "Page " + (allView.page + 1) + " of " + pages + " · " + items.length + (items.length === 1 ? " record" : " records");
+  $("allPage").textContent = "Page " + (allView.page + 1) + " of " + pages + " · " + items.length +
+    (items.length === 1 ? " record" : " records") + (items.length < all.length ? " (of " + all.length + ")" : "");
   $("allPrev").disabled = allView.page === 0;
   $("allNext").disabled = allView.page >= pages - 1;
 }
 $("allPrev").onclick = () => { allView.page--; renderAll(); };
 $("allNext").onclick = () => { allView.page++; renderAll(); };
-$("allMonth").onchange = () => { allView.month = $("allMonth").value; allView.page = 0; renderAll(); };
+// Every change to a filter starts again from the first page
+function applyFilters() {
+  allView.filters = { q: $("fSearch").value, from: $("fFrom").value, to: $("fTo").value, type: $("fType").value,
+    min: $("fMin").value, max: $("fMax").value, place: $("fPlace").value };
+  allView.page = 0;
+  renderAll();
+}
+$("allFilters").addEventListener("input", applyFilters);
+$("fType").addEventListener("change", applyFilters); // the styled boxes announce a pick with "change"
+$("fPlace").addEventListener("change", applyFilters);
+$("allFilters").onsubmit = (event) => event.preventDefault(); // Enter in the search box must not reload the page
+$("fReset").onclick = () => {
+  allView.filters = noFilters();
+  allView.page = 0;
+  showFilters();
+  renderAll();
+};
 $("allClose").onclick = () => { $("allDialog").close(); allView = null; };
 $("allDialog").addEventListener("close", () => { allView = null; });
 
 $("viewAllBtn").onclick = () => openAll({
   title: "History", columns: ["Date", "Type", "Amount", "Where", "Note", ""],
   items: () => data.entries.filter((e) => !e.archived).reverse(),
-  months: (e) => e.date.slice(0, 7),
+  date: (e) => e.date, amount: (e) => Number(e.amount), type: (e) => e.type, place: (e) => e.where, placeLabel: "Where",
+  text: (e) => [e.date, e.type === "IN" ? "deposit" : "withdraw", e.amount, e.where, e.note].join(" "),
   build: (tbody, e) => entryRow(tbody, e, false),
 });
 
@@ -1584,6 +1621,8 @@ $("expenseAllBtn").onclick = () => {
   openAll({
     title: "Expenses · " + monthName(month), columns: ["Date", "Category", "Amount", "Note", ""],
     items: () => { const b = data.budgets.find((x) => x.month === month); return b ? expenseItems(b, false) : []; },
+    date: ({ e, m }) => (e || m).date, amount: ({ e, m }) => Number((e || m).amount), place: ({ e }) => (e ? e.category : "Allowance"), placeLabel: "Categories",
+    text: ({ e, m }) => e ? [e.date, e.category, e.amount, e.note].join(" ") : [m.date, "Allowance", m.amount, m.what, m.note].join(" "),
     build: (tbody, item) => expenseRow(tbody, item, month),
   });
 };
@@ -1878,7 +1917,8 @@ styleSelect($("billRepeat"), "Repeat");
 
 styleSelect($("debtType"), "Debt type");
 styleSelect($("archiveMonth"), "Month archived");
-styleSelect($("allMonth"), "Month");
+styleSelect($("fType"), "Type");
+styleSelect($("fPlace"), "Where");
 styleSelect($("allowType"), "Type");
 showView(location.hash.slice(1));
 
