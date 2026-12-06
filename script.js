@@ -399,7 +399,7 @@ function matchesFilters(view, f, item) {
   return (!f.from || date >= f.from) && (!f.to || date <= f.to) &&
     (f.min === "" || amount >= Number(f.min)) && (f.max === "" || amount <= Number(f.max)) &&
     (!f.type || view.type(item) === f.type) && (!f.place || view.place(item) === f.place) &&
-    (!f.q.trim() || view.text(item).toLowerCase().includes(f.q.trim().toLowerCase()));
+    f.q.toLowerCase().split(/\s+/).filter(Boolean).every((word) => view.text(item).toLowerCase().includes(word)); // every word, in any order
 }
 
 function renderAll() {
