@@ -2022,7 +2022,7 @@ function renderBills() {
   cardNote("billsOverdue", "red", overdue.length ? count(overdue.length, "bill") + " overdue" : "Nothing overdue");
   cardNote("billsSoon", "accent", soon.length ? count(soon.length, "bill") + ", next " + (next === 0 ? "is today" : next === 1 ? "is tomorrow" : "in " + next + " days") : "Nothing due this month");
   cardNote("billsPaid", "green", count(paidNow.length, "payment"));
-  cardNote("billsTotal", "accent", count(unpaid.length, "unpaid bill"));
+  cardNote("billsTotal", "accent", count(unpaid.length, "bill") + " in the list"); // the bills shown in the Bills table
 
   listHeader(data.bills, billsArchived, "billsTitle", "Bills", "billsToggle", "addBillBtn");
   $("billHistory").hidden = billsArchived;
