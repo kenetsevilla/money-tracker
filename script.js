@@ -53,6 +53,15 @@ const DATE_FORMATS = {
   eu: (y, m, d) => pad(d) + "/" + pad(m) + "/" + y,
 };
 const pad = (n) => String(n).padStart(2, "0");
+
+// The colour theme is a display setting, kept in this browser like the date format
+const THEMES = { purple: "Purple", midnight: "Midnight blue", forest: "Forest green", light: "Light" };
+let theme = "purple";
+try {
+  const saved = localStorage.getItem("theme");
+  if (Object.hasOwn(THEMES, saved)) theme = saved;
+} catch {}
+document.documentElement.dataset.theme = theme;
 let dateFormat = "iso";
 try {
   const saved = localStorage.getItem("dateFormat");
@@ -704,6 +713,14 @@ $("dateFormat").onchange = () => {
   render();
 };
 
+$("theme").replaceChildren(...Object.entries(THEMES).map(([key, name]) => new Option(name, key)));
+$("theme").value = theme;
+$("theme").onchange = () => {
+  theme = $("theme").value;
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem("theme", theme); } catch {}
+};
+
 $("gearBtn").onclick = () => $("settingsDialog").showModal();
 $("settingsClose").onclick = () => $("settingsDialog").close();
 $("resetBtn").onclick = () => {
@@ -992,6 +1009,7 @@ function styleSelect(select, label) {
 }
 
 styleSelect($("type"), "Type");
+styleSelect($("theme"), "Theme");
 styleSelect($("dateFormat"), "Date display");
 
 // ---- Sidebar ----
@@ -1693,21 +1711,40 @@ $("expenseToggle").onclick = () => {
   renderBudget();
 };
 
-// A new budget starts fresh: no categories, no expenses and no linked allowance.
+// A new budget has no expenses and no linked allowance. Its categories can be copied from another month.
 function openNewBudget() {
   const latest = data.budgets.map((b) => b.month).sort().at(-1);
   const shownHasBudget = data.budgets.some((b) => b.month === budgetMonth);
   $("newBudgetMonth").value = shownHasBudget ? shiftMonth(latest, 1) : budgetMonth;
+  const months = data.budgets.map((b) => b.month).sort().reverse(); // newest first
+  $("copyFrom").replaceChildren(...months.map((m) => new Option(monthName(m), m)));
+  $("copyRow").hidden = months.length === 0;
+  $("copyBudget").checked = months.length > 0;
+  pickCopySource();
   $("newBudgetError").textContent = "";
   $("newBudgetDialog").showModal();
 }
 
+// The month before the new one if it has a budget, otherwise the latest earlier one
+function pickCopySource() {
+  const month = $("newBudgetMonth").value;
+  const months = [...$("copyFrom").options].map((o) => o.value);
+  $("copyFrom").value = months.includes(shiftMonth(month, -1)) ? shiftMonth(month, -1) : months.find((m) => m < month) || months[0] || "";
+  $("copyFrom").dispatchEvent(new Event("change"));
+  setLocked($("copyFrom"), !$("copyBudget").checked);
+}
+$("newBudgetMonth").addEventListener("change", pickCopySource);
+$("copyBudget").onchange = () => setLocked($("copyFrom"), !$("copyBudget").checked);
+
 $("newBudgetForm").onsubmit = async (event) => {
   event.preventDefault();
   const month = $("newBudgetMonth").value;
+  const from = $("copyRow").hidden || !$("copyBudget").checked ? "" : $("copyFrom").value;
   const change = (d) => {
     if (d.budgets.some((b) => b.month === month)) throw new Error("There is already a budget for that month.");
-    d.budgets.push({ month, categories: [], expenses: [] });
+    const source = from && d.budgets.find((b) => b.month === from);
+    if (from && !source) throw new Error("The budget to copy from changed. Reload the page.");
+    d.budgets.push({ month, categories: source ? source.categories.map((c) => ({ name: c.name, limit: c.limit, note: c.note || "" })) : [], expenses: [] });
   };
   if (await save(change)) {
     budgetMonth = month;
@@ -1804,6 +1841,7 @@ $("addExpenseBtn").onclick = () => openExpense(null);
 $("categoryClose").onclick = () => $("categoryDialog").close();
 $("expenseClose").onclick = () => $("expenseDialog").close();
 styleSelect($("expenseCategory"), "Category");
+styleSelect($("copyFrom"), "Copy categories from");
 
 // ---- Bills: things you pay again and again (or once), each with its next due date ----
 const REPEATS = { none: "Once", daily: "Daily", weekly: "Weekly", monthly: "Monthly", yearly: "Yearly", seasonal: "Seasonal" }; // seasonal has no due date
