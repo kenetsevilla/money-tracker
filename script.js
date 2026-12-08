@@ -287,6 +287,35 @@ $("archiveMonth").onchange = () => {
   render();
 };
 
+// Deposits and withdrawals added up per place, the busiest places first
+const PLACES_SHOWN = 5;
+let placesExpanded = false;
+function renderPlaces(entries) {
+  const byPlace = new Map();
+  entries.forEach((e) => {
+    const key = e.where.trim().toLowerCase();
+    const place = byPlace.get(key) || { name: e.where.trim(), IN: 0, OUT: 0 };
+    place[e.type] += Math.round(e.amount * 100);
+    byPlace.set(key, place);
+  });
+  const places = [...byPlace.values()].sort((a, b) => b.IN + b.OUT - (a.IN + a.OUT));
+  $("placeCard").hidden = places.length === 0;
+  $("placeToggle").hidden = places.length <= PLACES_SHOWN;
+  $("placeToggle").textContent = placesExpanded ? "Show less" : "Show all (" + places.length + ")";
+  $("placeRows").replaceChildren();
+  places.slice(0, placesExpanded ? places.length : PLACES_SHOWN).forEach((p) => {
+    const { row } = addRow("placeRows", [p.name, p.IN ? "+" + peso(p.IN / 100) : "—", p.OUT ? "−" + peso(p.OUT / 100) : "—"]);
+    row.lastChild.remove(); // no buttons here
+    wrapText(row.cells[0], "name-cell");
+    row.cells[1].className = p.IN ? "money-in" : "muted-cell";
+    row.cells[2].className = p.OUT ? "money-out" : "muted-cell";
+  });
+}
+$("placeToggle").onclick = () => {
+  placesExpanded = !placesExpanded;
+  render();
+};
+
 function render() {
   // Archived entries do not count toward the balance
   const cents = data.entries.filter((e) => !e.archived).reduce(
@@ -303,6 +332,7 @@ function render() {
   $("balance").textContent = peso(balance);
   $("totalIn").textContent = peso(totalOf("IN"));
   $("totalOut").textContent = peso(totalOf("OUT"));
+  renderPlaces(live);
   $("progress").value = data.goal ? Math.max(0, Math.min(100, (balance / data.goal) * 100)) : 0;
   $("goalText").textContent = !data.goal ? "No goal set yet."
     : balance >= data.goal ? "Goal of " + peso(data.goal) + " reached!"
@@ -1090,11 +1120,22 @@ function renderDebts() {
       const { row, cell } = addRow(paid ? "paidRows" : "debtRows", [
         paid ? showDate(d.date) : d.due ? showDate(d.due) + (overdue ? " (overdue)" : "") : "No due date",
         d.type === "OWE" ? "I owe" : "Owes me", d.person,
-        peso(Number(d.amount)), ...(paid ? [] : [left > 0 ? (d.type === "OWE" ? "−" : "+") + peso(left / 100) : "Paid"]), d.note || ""]);
+        peso(Number(d.amount)), ...(paid ? [] : [left > 0 ? (d.type === "OWE" ? "−" : "+") + peso(left / 100) : "Paid", ""]), d.note || ""]);
       row.cells[3].className = "debt-amount";
       wrapText(row.cells[2], "name-cell");
-      wrapText(row.cells[paid ? 4 : 5], "note-cell");
-      if (!paid) row.cells[4].className = left <= 0 ? "debt-paid" : d.type === "OWE" ? "debt-left" : "debt-coming";
+      wrapText(row.cells[paid ? 4 : 6], "note-cell");
+      if (!paid) {
+        row.cells[4].className = left <= 0 ? "debt-paid" : d.type === "OWE" ? "debt-left" : "debt-coming";
+        const total = toCents(d.amount);
+        const repaid = Math.max(0, Math.min(total, total - left));
+        const usage = make("div", "usage");
+        const bar = document.createElement("progress");
+        bar.max = Math.max(total, 1);
+        bar.value = repaid;
+        usage.append(bar, make("small", "", Math.round((repaid / Math.max(total, 1)) * 100) + "%"));
+        row.cells[5].append(usage);
+        if (left > 0) addDueMark(row.cells[0], d.due);
+      }
       if (overdue) row.className = "overdue";
       cell.append(actionButton(left > 0 && !d.archived ? "Pay" : "Payments", "small", () => openPayments(d)));
       if (!d.archived) cell.append(actionButton("Edit", "small", () => openDebt(d)));
@@ -1237,6 +1278,10 @@ function periodBox(p, expanded = false) {
   const head = make("div", "period-head"); // an active period says so; an ended one shows what is left
   head.append(make("strong", "period-left" + (daysOver > 0 ? (left < 0 ? " negative" : "") : " active"), daysOver > 0 ? signed(left) : "Active"));
   if (daysOver > 0) head.append(make("span", "muted", "remaining"));
+  else if (left > 0 && p.start <= todayText()) { // what can be spent each day for the rest of the period, today included
+    const days = Math.round((Date.parse(p.end) - Date.parse(todayText())) / 86400000) + 1;
+    head.append(make("span", "muted", peso(Math.floor(left / days) / 100) + " per day · " + days + (days === 1 ? " day" : " days") + " left"));
+  }
   box.append(head);
   if (p.transactions.length === 0) box.append(make("small", "muted", "Record is empty. Add records with View, or through Savings (set Where to Allowance)."));
 
@@ -1778,6 +1823,20 @@ function nextDue(date, repeat) {
 const DUE_SOON_DAYS = 7; // a bill due within a week gets a warning mark
 const daysUntil = (date, today) => Math.round((Date.parse(date) - Date.parse(today)) / 86400000);
 
+// A red "!" after the date of something overdue or due within a week
+function addDueMark(cell, due, today = todayText()) {
+  if (!due) return;
+  const left = daysUntil(due, today);
+  if (left > DUE_SOON_DAYS) return;
+  const mark = make("span", "due-mark", "!");
+  const tip = left < 0 ? "Overdue by " + -left + (left === -1 ? " day" : " days") : left === 0 ? "Due today" : left === 1 ? "Due tomorrow" : "Due in " + left + " days";
+  mark.dataset.tip = tip; // shown by the style sheet on hover
+  mark.tabIndex = 0;
+  mark.setAttribute("role", "img");
+  mark.setAttribute("aria-label", tip);
+  cell.append(" ", mark);
+}
+
 function renderBills() {
   const today = todayText();
   const active = data.bills.filter((b) => !b.archived);
@@ -1801,16 +1860,7 @@ function renderBills() {
       const { row, cell } = addRow("billRows", [b.due ? showDate(b.due) + (late ? " (overdue)" : "") : "No due date", b.name,
         b.paid ? "Paid" : peso(Number(b.amount)), REPEATS[b.repeat], b.note || ""]);
       row.className = late ? "overdue" : "";
-      const left = b.paid || !b.due ? null : daysUntil(b.due, today);
-      if (left !== null && left <= DUE_SOON_DAYS) { // overdue or due within a week
-        const mark = make("span", "due-mark", "!");
-        const tip = left < 0 ? "Overdue by " + -left + (left === -1 ? " day" : " days") : left === 0 ? "Due today" : left === 1 ? "Due tomorrow" : "Due in " + left + " days";
-        mark.dataset.tip = tip; // shown by the style sheet on hover
-        mark.tabIndex = 0;
-        mark.setAttribute("role", "img");
-        mark.setAttribute("aria-label", tip);
-        row.cells[0].append(" ", mark);
-      }
+      if (!b.paid) addDueMark(row.cells[0], b.due);
       row.cells[2].className = b.paid ? "debt-paid" : "debt-amount";
       wrapText(row.cells[1], "name-cell");
       wrapText(row.cells[4], "note-cell");

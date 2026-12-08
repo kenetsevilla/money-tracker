@@ -50,12 +50,22 @@
           <input id="goalNote" placeholder="Note (optional)" aria-label="Goal note">
           <button>Set goal</button>
         </form>
+        <div class="balance-totals">
+          <span>Total deposited<b id="totalIn" class="money-in"></b></span>
+          <span>Total withdrawn<b id="totalOut" class="money-out"></b></span>
+        </div>
       </section>
 
-      <div class="stats">
-        <div class="card stat"><span>Total deposited</span><strong id="totalIn" class="money-in"></strong></div>
-        <div class="card stat"><span>Total withdrawn</span><strong id="totalOut" class="money-out"></strong></div>
-      </div>
+      <section id="placeCard" class="card table-wrap" hidden>
+        <div class="card-head">
+          <h2>By place</h2>
+          <button id="placeToggle" class="toggle" type="button" hidden>Show all</button>
+        </div>
+        <table>
+          <thead><tr><th>Place</th><th>Deposited</th><th>Withdrawn</th></tr></thead>
+          <tbody id="placeRows"></tbody>
+        </table>
+      </section>
 
       <section class="card table-wrap">
         <div class="card-head">
@@ -86,7 +96,7 @@
             <button id="addDebtBtn" class="add" type="button" aria-haspopup="dialog">+ Add debt</button>
           </div>
           <table>
-            <thead><tr><th>Due</th><th>Type</th><th>Person</th><th>Amount</th><th>Remaining</th><th>Note</th><th></th></tr></thead>
+            <thead><tr><th>Due</th><th>Type</th><th>Person</th><th>Amount</th><th>Remaining</th><th>Repaid</th><th>Note</th><th></th></tr></thead>
             <tbody id="debtRows"></tbody>
           </table>
         </section>

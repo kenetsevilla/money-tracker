@@ -170,6 +170,13 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 /* ---- Savings balance and goal ---- */
 #view-savings > .card:first-child { color: #fff; }
 #view-savings > .card:first-child h2 { font-weight: 500; opacity: 0.95; }
+/* The bottom of the balance box, split in two */
+#view-savings > .card:first-child { --pad: 22px; overflow: hidden; }
+.balance-totals { display: flex; margin: 18px calc(var(--pad) * -1) calc(var(--pad) * -1); border-top: 1px solid var(--line); }
+.balance-totals span { flex: 1; min-width: 0; padding: 14px var(--pad); color: var(--muted); font-size: 0.85rem; }
+.balance-totals span + span { border-left: 1px solid var(--line); }
+.balance-totals b { display: block; margin-top: 2px; font-size: 1.4rem; white-space: nowrap; overflow-wrap: anywhere; }
+td.muted-cell { color: var(--muted); }
 #balance { display: block; font-size: 2.6rem; font-weight: 700; overflow-wrap: anywhere; }
 progress { width: 100%; height: 8px; appearance: none; border: 0; border-radius: 99px; overflow: hidden; background: #1f1830; }
 progress::-webkit-progress-bar { background: #1f1830; }
@@ -181,6 +188,7 @@ progress::-moz-progress-bar { background: #8b5cf6; }
 @media (max-width: 480px) {
   .card { padding: 16px; }
   #balance { font-size: 2rem; }
+  #view-savings > .card:first-child { --pad: 16px; }
 }
 
 /* ---- Tables ---- */
@@ -227,7 +235,7 @@ tr.overdue td:first-child { color: var(--red); font-weight: 700; }
 .period h3 { margin: 0; font-size: 1.05rem; }
 /* Fixed-size pill, half above the top right of the box, so it never moves anything inside */
 .ended { position: absolute; top: 0; right: 18px; transform: translateY(-50%); width: 176px; height: 28px; display: flex; align-items: center; justify-content: center; white-space: nowrap; font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: #c4a6ff; background: #000; border: 1px solid #8b5cf6; border-radius: 99px; }
-.period-head { display: flex; align-items: baseline; gap: 8px; }
+.period-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .period-left { font-size: 1.8rem; }
 .period-foot { display: flex; align-items: center; gap: 10px; }
 .period-foot .period-totals { flex: 1; min-width: 0; }
@@ -284,6 +292,9 @@ td.money-in, td.money-out { font-weight: 700; }
 .usage { display: flex; align-items: center; gap: 8px; min-width: 150px; }
 .usage progress { flex: 1; }
 .usage small { width: 3em; text-align: right; color: var(--muted); }
+#view-debt .usage { min-width: 80px; gap: 6px; }
+#view-debt td.note-cell div { min-width: 100px; }
+@media (max-width: 1300px) { #view-debt .usage { min-width: 60px; } #view-debt td.note-cell div { min-width: 80px; } }
 progress.over::-webkit-progress-value { background: var(--red); }
 progress.over::-moz-progress-bar { background: var(--red); }
 
