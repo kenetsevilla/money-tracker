@@ -274,7 +274,12 @@ tr.overdue td:first-child { color: var(--red); font-weight: 700; }
 input[type="checkbox"] { width: 18px; height: 18px; padding: 0; accent-color: var(--accent); }
 #budgetEmpty { color: var(--muted); }
 .stat strong.negative { color: var(--red); }
-.due-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--red); color: #1a0b12; font-size: 0.75rem; font-weight: 800; line-height: 1; vertical-align: middle; cursor: help; }
+.due-mark { position: relative; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--red); color: #1a0b12; font-size: 0.75rem; font-weight: 800; line-height: 1; vertical-align: middle; cursor: help; transition: transform 0.15s; }
+.due-mark:hover, .due-mark:focus-visible { transform: scale(1.2); }
+/* Our own note, sliding in from the circle at once instead of the browser's slow one */
+.due-mark::after { content: attr(data-tip); position: absolute; left: calc(100% + 10px); top: 50%; transform: translate(-6px, -50%); padding: 5px 10px; background: #000; color: var(--text); border: 1px solid var(--red); border-radius: 8px; font-size: 0.8rem; font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.15s, transform 0.15s; z-index: 2; }
+.due-mark:hover::after, .due-mark:focus-visible::after { opacity: 1; transform: translate(0, -50%); }
+@media (prefers-reduced-motion: reduce) { .due-mark, .due-mark::after { transition: none; } }
 td.money-in, td.money-out { font-weight: 700; }
 .usage { display: flex; align-items: center; gap: 8px; min-width: 150px; }
 .usage progress { flex: 1; }

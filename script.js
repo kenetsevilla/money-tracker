@@ -1804,9 +1804,11 @@ function renderBills() {
       const left = b.paid || !b.due ? null : daysUntil(b.due, today);
       if (left !== null && left <= DUE_SOON_DAYS) { // overdue or due within a week
         const mark = make("span", "due-mark", "!");
-        mark.title = left < 0 ? "Overdue" : left === 0 ? "Due today" : left === 1 ? "Due tomorrow" : "Due in " + left + " days";
+        const tip = left < 0 ? "Overdue by " + -left + (left === -1 ? " day" : " days") : left === 0 ? "Due today" : left === 1 ? "Due tomorrow" : "Due in " + left + " days";
+        mark.dataset.tip = tip; // shown by the style sheet on hover
+        mark.tabIndex = 0;
         mark.setAttribute("role", "img");
-        mark.setAttribute("aria-label", mark.title);
+        mark.setAttribute("aria-label", tip);
         row.cells[0].append(" ", mark);
       }
       row.cells[2].className = b.paid ? "debt-paid" : "debt-amount";
