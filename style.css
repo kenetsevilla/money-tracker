@@ -184,7 +184,16 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 .all-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 14px; color: var(--muted); font-size: 0.9rem; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 18px; margin-bottom: 18px; }
-.stat { margin: 0; }
+.stat { position: relative; margin: 0; }
+/* On hover the number takes the colour of what it means and a short note slides in, like the "!" on a bill */
+.stat strong { transition: color 0.2s; }
+.stat[data-tone="green"]:is(:hover, :focus-visible) strong { color: var(--green); }
+.stat[data-tone="red"]:is(:hover, :focus-visible) strong { color: var(--red); }
+.stat[data-tone="accent"]:is(:hover, :focus-visible) strong { color: var(--accent-2); }
+.stat:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.stat[data-tip]::after { content: attr(data-tip); position: absolute; left: 22px; top: 100%; transform: translateY(-30%); padding: 5px 12px; background: var(--deep); color: var(--text); border: 1px solid var(--accent-2); border-radius: 99px; font-size: 0.8rem; font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 0.15s, transform 0.15s; z-index: 3; }
+.stat[data-tip]:is(:hover, :focus-visible)::after { opacity: 1; transform: translateY(-50%); }
+@media (prefers-reduced-motion: reduce) { .stat strong, .stat[data-tip]::after { transition: none; } }
 .stat span { display: block; opacity: 0.9; }
 .stat strong { font-size: 1.8rem; overflow-wrap: anywhere; }
 

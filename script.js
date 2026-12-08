@@ -1224,6 +1224,14 @@ function renderDebts() {
     .reduce((sum, d) => sum + Math.max(0, leftCents(d)), 0) / 100;
   $("totalOwe").textContent = peso(total("OWE"));
   $("totalOwed").textContent = peso(total("OWED"));
+  const open = (type) => data.debts.filter((d) => !d.archived && d.type === type && leftCents(d) > 0);
+  const note = (type) => {
+    const list = open(type);
+    const late = list.filter((d) => d.due && d.due < todayText()).length;
+    return list.length ? count(list.length, "debt") + (late ? ", " + late + " overdue" : "") : "No debts";
+  };
+  cardNote("totalOwe", "red", note("OWE"));
+  cardNote("totalOwed", "green", note("OWED"));
   listHeader(data.debts, debtArchived, "debtTitle", "Debts", "debtToggle", "addDebtBtn");
 
   $("debtRows").replaceChildren();
@@ -1476,12 +1484,26 @@ function periodBox(p, expanded = false) {
   return box;
 }
 
+// A summary card: its number lights up on hover and a short note slides in (see style.css)
+const count = (n, one, many = one + "s") => n + " " + (n === 1 ? one : many);
+function cardNote(id, tone, note) {
+  const card = $(id).closest(".stat");
+  card.dataset.tone = tone; // green, red or accent
+  card.dataset.tip = note;
+  card.tabIndex = 0;
+}
+
 function renderAllowance() {
   const moves = data.allowance.filter((p) => !p.archived).flatMap((p) => p.transactions);
   const real = moves.filter((m) => !m.transfer); // moving money between periods is not money received or spent
   $("allowIn").textContent = peso(moveTotal(real, "IN") / 100);
   $("allowOut").textContent = peso(moveTotal(real, "OUT") / 100);
-  $("allowLeft").textContent = peso((moveTotal(moves, "IN") - moveTotal(moves, "OUT")) / 100);
+  const bank = moveTotal(moves, "IN") - moveTotal(moves, "OUT");
+  $("allowLeft").textContent = peso(bank / 100);
+  const periods = data.allowance.filter((p) => !p.archived).length;
+  cardNote("allowLeft", bank < 0 ? "red" : "green", periods ? "Across " + count(periods, "period") : "No periods yet");
+  cardNote("allowIn", "green", count(real.filter((m) => m.type === "IN").length, "record") + " received");
+  cardNote("allowOut", "red", count(real.filter((m) => m.type === "OUT").length, "record") + " spent");
   listHeader(data.allowance, allowArchived, "allowTitle", "Allowance", "allowToggle", "addAllowBtn");
 
   const boxes = data.allowance.filter((p) => Boolean(p.archived) === allowArchived)
@@ -1720,6 +1742,10 @@ function renderBudget() {
   $("budgetSpent").textContent = peso(spent / 100);
   $("budgetLeft").textContent = signed(budgeted - spent);
   $("budgetLeft").className = spent > budgeted ? "negative" : "";
+  cardNote("budgetTotal", "accent", count(budget.categories.length + (linked ? 1 : 0), "category", "categories"));
+  cardNote("budgetSpent", "red", count(counted.length, "expense") + (linked ? " and the allowance" : ""));
+  cardNote("budgetLeft", spent > budgeted ? "red" : "green", spent > budgeted ? "Over by " + peso((spent - budgeted) / 100)
+    : budgeted > 0 ? Math.round(((budgeted - spent) / budgeted) * 100) + "% of the budget left" : "No budget set");
 
   // limit is null for spending in a category that was removed from this budget
   $("categoryRows").replaceChildren();
@@ -1989,7 +2015,14 @@ function renderBills() {
   $("billsOverdue").className = overdue.length ? "negative" : "";
   $("billsSoon").textContent = sum(dated.filter((b) => b.due >= today && b.due.startsWith(today.slice(0, 7))));
   $("billsTotal").textContent = sum(unpaid); // everything still to pay in the list
-  $("billsPaid").textContent = sum(active.flatMap((b) => b.payments).filter((p) => p.date.startsWith(today.slice(0, 7))));
+  const paidNow = active.flatMap((b) => b.payments).filter((p) => p.date.startsWith(today.slice(0, 7)));
+  $("billsPaid").textContent = sum(paidNow);
+  const soon = dated.filter((b) => b.due >= today && b.due.startsWith(today.slice(0, 7))).sort((a, b) => a.due.localeCompare(b.due));
+  const next = soon.length ? daysUntil(soon[0].due, today) : 0;
+  cardNote("billsOverdue", "red", overdue.length ? count(overdue.length, "bill") + " overdue" : "Nothing overdue");
+  cardNote("billsSoon", "accent", soon.length ? count(soon.length, "bill") + ", next " + (next === 0 ? "is today" : next === 1 ? "is tomorrow" : "in " + next + " days") : "Nothing due this month");
+  cardNote("billsPaid", "green", count(paidNow.length, "payment"));
+  cardNote("billsTotal", "accent", count(unpaid.length, "unpaid bill"));
 
   listHeader(data.bills, billsArchived, "billsTitle", "Bills", "billsToggle", "addBillBtn");
   $("billHistory").hidden = billsArchived;
