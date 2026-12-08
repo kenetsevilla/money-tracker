@@ -41,30 +41,23 @@
     <div id="app" hidden>
       <div id="view-savings">
       <section class="card">
-        <h2>Balance: <span id="balance"></span></h2>
-        <progress id="progress" max="100" value="0"></progress>
-        <p id="goalText"></p>
-        <small id="goalReason" class="muted" hidden></small>
-        <form id="goalForm">
-          <input id="goal" type="number" min="0" step="0.01" placeholder="Goal amount" aria-label="Goal amount" required>
-          <input id="goalNote" placeholder="Note (optional)" aria-label="Goal note">
-          <button>Set goal</button>
-        </form>
+        <div class="balance-top">
+          <h2>Balance: <span id="balance"></span></h2>
+          <div class="goal-side">
+            <p id="goalText"></p>
+            <progress id="progress" max="100" value="0"></progress>
+            <small id="goalReason" class="muted" hidden></small>
+            <form id="goalForm">
+              <input id="goal" type="number" min="0" step="0.01" placeholder="Goal amount" aria-label="Goal amount" required>
+              <input id="goalNote" placeholder="Note (optional)" aria-label="Goal note">
+              <button>Set goal</button>
+            </form>
+          </div>
+        </div>
         <div class="balance-totals">
           <span>Total deposited<b id="totalIn" class="money-in"></b></span>
           <span>Total withdrawn<b id="totalOut" class="money-out"></b></span>
         </div>
-      </section>
-
-      <section id="placeCard" class="card table-wrap" hidden>
-        <div class="card-head">
-          <h2>By place</h2>
-          <button id="placeToggle" class="toggle" type="button" hidden>Show all</button>
-        </div>
-        <table>
-          <thead><tr><th>Place</th><th>Deposited</th><th>Withdrawn</th></tr></thead>
-          <tbody id="placeRows"></tbody>
-        </table>
       </section>
 
       <section class="card table-wrap">
@@ -80,6 +73,17 @@
             <tr><th>Date</th><th>Type</th><th>Amount</th><th>Where</th><th>Note</th><th></th></tr>
           </thead>
           <tbody id="rows"></tbody>
+        </table>
+      </section>
+
+      <section id="placeCard" class="card table-wrap" hidden>
+        <div class="card-head">
+          <h2>By place</h2>
+          <button id="placeToggle" class="toggle" type="button" hidden>Show all</button>
+        </div>
+        <table>
+          <thead><tr><th>Place</th><th>Deposited</th><th>Withdrawn</th></tr></thead>
+          <tbody id="placeRows"></tbody>
         </table>
       </section>
       </div>
