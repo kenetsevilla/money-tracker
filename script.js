@@ -292,6 +292,8 @@ function render() {
   const cents = data.entries.filter((e) => !e.archived).reduce(
     (sum, e) => sum + Math.round(e.amount * 100) * (e.type === "IN" ? 1 : -1), 0);
   const balance = cents / 100;
+  const live = data.entries.filter((e) => !e.archived);
+  const totalOf = (type) => live.filter((e) => e.type === type).reduce((sum, e) => sum + Math.round(e.amount * 100), 0) / 100;
 
   $("app").hidden = false;
   renderDebts();
@@ -299,6 +301,8 @@ function render() {
   renderBudget();
   renderBills();
   $("balance").textContent = peso(balance);
+  $("totalIn").textContent = peso(totalOf("IN"));
+  $("totalOut").textContent = peso(totalOf("OUT"));
   $("progress").value = data.goal ? Math.max(0, Math.min(100, (balance / data.goal) * 100)) : 0;
   $("goalText").textContent = !data.goal ? "No goal set yet."
     : balance >= data.goal ? "Goal of " + peso(data.goal) + " reached!"
@@ -1464,13 +1468,23 @@ function showFromSavings() {
   $("fromSavingsText").textContent = $("allowType").value === "IN" ? "Take this from savings" : "Put this into savings";
   if ($("fromSavingsRow").hidden) $("fromSavings").checked = false;
 }
+// The note is filled in for the savings checkbox, and cleared again unless the user wrote their own
+const SAVINGS_NOTES = ["Added to allowance", "Added to savings"];
+function setSavingsNote() {
+  const note = $("allowNote");
+  const own = note.value.trim() !== "" && !SAVINGS_NOTES.includes(note.value);
+  if (own) return;
+  note.value = $("fromSavings").checked ? ($("allowType").value === "IN" ? "Added to allowance" : "Added to savings") : "";
+}
 $("allowType").addEventListener("change", () => {
   if ($("fromSavings").checked) setLocked($("allowFor"), false);
   $("fromSavings").checked = false;
+  setSavingsNote();
   showFromSavings();
 });
 $("fromSavings").onchange = () => {
   setLocked($("allowFor"), $("fromSavings").checked, $("fromSavings").checked ? "Savings" : "");
+  setSavingsNote();
   closeAllowPlaces();
 };
 follow($("allowFor"), $("fromSavings"), "Savings");
@@ -1761,6 +1775,9 @@ function nextDue(date, repeat) {
   return dateText(new Date(first.getFullYear(), first.getMonth(), Math.min(day, new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate())));
 }
 
+const DUE_SOON_DAYS = 7; // a bill due within a week gets a warning mark
+const daysUntil = (date, today) => Math.round((Date.parse(date) - Date.parse(today)) / 86400000);
+
 function renderBills() {
   const today = todayText();
   const active = data.bills.filter((b) => !b.archived);
@@ -1784,6 +1801,14 @@ function renderBills() {
       const { row, cell } = addRow("billRows", [b.due ? showDate(b.due) + (late ? " (overdue)" : "") : "No due date", b.name,
         b.paid ? "Paid" : peso(Number(b.amount)), REPEATS[b.repeat], b.note || ""]);
       row.className = late ? "overdue" : "";
+      const left = b.paid || !b.due ? null : daysUntil(b.due, today);
+      if (left !== null && left <= DUE_SOON_DAYS) { // overdue or due within a week
+        const mark = make("span", "due-mark", "!");
+        mark.title = left < 0 ? "Overdue" : left === 0 ? "Due today" : left === 1 ? "Due tomorrow" : "Due in " + left + " days";
+        mark.setAttribute("role", "img");
+        mark.setAttribute("aria-label", mark.title);
+        row.cells[0].append(" ", mark);
+      }
       row.cells[2].className = b.paid ? "debt-paid" : "debt-amount";
       wrapText(row.cells[1], "name-cell");
       wrapText(row.cells[4], "note-cell");
