@@ -286,6 +286,7 @@ function announce(selector, before, message) {
 function sweep(el, message) {
   const bar = make("div", "sweep", "");
   bar.append(make("span", "", message));
+  bar.style.setProperty("--skew", Math.min(60, el.getBoundingClientRect().height * 0.45) + "px"); // the slant of the two ends
   const wrap = el.tagName === "TR" ? el.closest(".table-wrap") : null;
   if (wrap) { // a table row cannot hold the bar, so it is laid over the row inside its card
     const box = wrap.getBoundingClientRect(), row = el.getBoundingClientRect();
