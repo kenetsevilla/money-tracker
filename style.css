@@ -30,6 +30,7 @@
   --shadow: rgba(0, 0, 0, 0.45);
   --backdrop: rgba(0, 0, 0, 0.7);
   --shine: rgba(255, 255, 255, 0.45);
+  --sweep: rgba(6, 4, 12, 0.9); /* the bar that announces a new item, dark in every theme */
   --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23f1ecfb' stroke-width='2'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
 }
 
@@ -233,7 +234,7 @@ progress::-moz-progress-bar { background: var(--accent-2); }
 }
 
 /* ---- Tables ---- */
-.table-wrap { overflow-x: auto; }
+.table-wrap { position: relative; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 th { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; }
 th, td { text-align: left; padding: 12px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -370,3 +371,19 @@ dialog label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted);
 #payList small { display: block; margin-top: 2px; font-size: 0.8rem; color: var(--muted); }
 #payList button { flex: none; }
 #payList b { color: var(--strong); white-space: nowrap; }
+
+/* A new item: a dark bar sweeps in from the left, its message slides in, then the bar sweeps away to the right */
+.sweep { position: absolute; z-index: 2; display: flex; align-items: center; padding: 0 18px; background: var(--sweep); color: #fff; border-radius: 6px; font-size: 0.85rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; pointer-events: none; animation: sweep 2.4s ease-in-out forwards; }
+.sweep.inside { inset: 0; border-radius: inherit; }
+.sweep span { animation: sweep-text 2.4s ease-out forwards; }
+.moves li { position: relative; }
+@keyframes sweep {
+  0% { clip-path: inset(0 100% 0 0); }
+  20%, 75% { clip-path: inset(0); }
+  100% { clip-path: inset(0 0 0 100%); }
+}
+@keyframes sweep-text {
+  0%, 20% { opacity: 0; transform: translateX(-28px); }
+  35%, 100% { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .sweep { display: none; } }

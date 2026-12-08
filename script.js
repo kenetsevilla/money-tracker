@@ -266,7 +266,44 @@ function putDatabase(name, db, extra) {
 }
 
 // Apply a change, then save it to the database file
-async function save(change) {
+// ---- A new item is announced: a dark bar sweeps over its row, a message slides in, and the bar sweeps away ----
+const rowText = (el) => el.textContent.replace(/\s+/g, " ").trim();
+function snapshot(selector) { // how many of each row are on screen now
+  const seen = new Map();
+  document.querySelectorAll(selector).forEach((el) => seen.set(rowText(el), (seen.get(rowText(el)) || 0) + 1));
+  return seen;
+}
+function announce(selector, before, message) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const seen = new Map(before);
+  // Rows that were not there before. Going from the bottom, an identical older row is not mistaken for the new one on top.
+  [...document.querySelectorAll(selector)].reverse().filter((el) => {
+    const left = seen.get(rowText(el)) || 0;
+    if (left > 0) seen.set(rowText(el), left - 1);
+    return left === 0;
+  }).slice(0, 3).forEach((el) => sweep(el, message));
+}
+function sweep(el, message) {
+  const bar = make("div", "sweep", "");
+  bar.append(make("span", "", message));
+  const wrap = el.tagName === "TR" ? el.closest(".table-wrap") : null;
+  if (wrap) { // a table row cannot hold the bar, so it is laid over the row inside its card
+    const box = wrap.getBoundingClientRect(), row = el.getBoundingClientRect();
+    Object.assign(bar.style, {
+      left: row.left - box.left - wrap.clientLeft + wrap.scrollLeft + "px", top: row.top - box.top - wrap.clientTop + wrap.scrollTop + "px",
+      width: row.width + "px", height: row.height + "px",
+    });
+    wrap.append(bar);
+  } else {
+    bar.classList.add("inside");
+    el.append(bar);
+  }
+  setTimeout(() => bar.remove(), 2600); // a timer, because a hidden panel never finishes its animation
+}
+
+// added: where the new item shows up, as { rows: selector, message }, so it can be announced
+async function save(change, added = null) {
+  const before = added && snapshot(added.rows);
   try {
     let handle = fileHandle;
     if (!serverMode) {
@@ -293,6 +330,7 @@ async function save(change) {
     $("status").textContent = "";
     data = next;
     render();
+    if (added) announce(added.rows, before, added.message);
     return true;
   } catch (err) {
     $("status").textContent = "Not saved. " + err.message;
@@ -1022,7 +1060,7 @@ $("entryForm").onsubmit = async (event) => {
     else d.entries.push(entry);
     syncTransfer(d, saved);
   };
-  if (await save(change)) $("entryDialog").close();
+  if (await save(change, editing ? null : { rows: "#rows tr", message: "New entry added" })) $("entryDialog").close();
   else $("formError").textContent = $("status").textContent; // the page behind is covered
 };
 
@@ -1301,7 +1339,7 @@ $("debtForm").onsubmit = async (event) => {
   const change = previous
     ? changeItem("debts", editingDebt, (list, i) => (list[i] = { ...list[i], ...fields }))
     : (d) => d.debts.push({ ...fields, payments: [] });
-  if (await save(change)) $("debtDialog").close();
+  if (await save(change, previous ? null : { rows: "#debtRows tr", message: "New debt added" })) $("debtDialog").close();
   else fail($("status").textContent);
 };
 
@@ -1605,7 +1643,7 @@ $("periodForm").onsubmit = async (event) => {
   const change = editingPeriod
     ? changeItem("allowance", editingPeriod, (all, i) => (all[i] = { ...all[i], ...fields }))
     : (d) => d.allowance.push({ ...fields, transactions: [] });
-  if (await save(change)) $("periodDialog").close();
+  if (await save(change, editingPeriod ? null : { rows: "#allowBoxes .period", message: "New period added" })) $("periodDialog").close();
   else $("periodError").textContent = $("status").textContent;
 };
 
@@ -1645,7 +1683,7 @@ $("allowForm").onsubmit = async (event) => {
     })(d);
     if (link) d.entries.push({ date: move.date, type: move.type === "IN" ? "OUT" : "IN", amount: move.amount, where: "Allowance", note: move.note, link });
   };
-  if (await save(change)) $("allowDialog").close();
+  if (await save(change, editingMove === null ? { rows: "#viewBody .moves li", message: "New record added" } : null)) $("allowDialog").close();
   else $("allowError").textContent = $("status").textContent;
 };
 $("periodClose").onclick = () => $("periodDialog").close();
@@ -1918,7 +1956,7 @@ $("categoryForm").onsubmit = async (event) => {
     changeItem("categories", editingCategory, (list, i) => (list[i] = fields), () => budget)(d);
     budget.expenses.forEach((e) => { if (e.category === old.name) e.category = fields.name; }); // keep them together
   };
-  if (await save(change)) $("categoryDialog").close();
+  if (await save(change, editingCategory ? null : { rows: "#categoryRows tr", message: "New category added" })) $("categoryDialog").close();
   else $("categoryError").textContent = $("status").textContent;
 };
 
@@ -1955,7 +1993,7 @@ $("expenseForm").onsubmit = async (event) => {
   const change = editingExpense
     ? changeItem("expenses", editingExpense, (list, i) => (list[i] = { ...expense, added: list[i].added }), owner)
     : (d) => owner(d).expenses.push(expense);
-  if (await save(change)) $("expenseDialog").close();
+  if (await save(change, editingExpense ? null : { rows: "#expenseRows tr", message: "New expense added" })) $("expenseDialog").close();
   else $("expenseError").textContent = $("status").textContent;
 };
 
@@ -2107,7 +2145,7 @@ $("billForm").onsubmit = async (event) => {
   const change = editingBill
     ? changeItem("bills", editingBill, (list, i) => (list[i] = { ...list[i], ...fields }))
     : (d) => d.bills.push({ ...fields, payments: [] });
-  if (await save(change)) $("billDialog").close();
+  if (await save(change, editingBill ? null : { rows: "#billRows tr", message: "New bill added" })) $("billDialog").close();
   else $("billError").textContent = $("status").textContent;
 };
 
@@ -2145,7 +2183,7 @@ $("billPayForm").onsubmit = async (event) => {
       else if (bill.due) bill.due = nextDue(bill.due, bill.repeat);
     })(d);
   };
-  if (await save(change)) $("billPayDialog").close();
+  if (await save(change, { rows: "#billPaidRows tr", message: "Payment recorded" })) $("billPayDialog").close();
   else $("billPayError").textContent = $("status").textContent;
 };
 
