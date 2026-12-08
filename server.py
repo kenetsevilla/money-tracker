@@ -7,6 +7,8 @@ FOLDER = os.path.dirname(os.path.abspath(__file__))
 PORT = 80
 PAGES = {"index.html": "text/html", "style.css": "text/css", "script.js": "text/javascript"}
 DB_NAME = re.compile(r"^[A-Za-z0-9_\- ]{1,60}\.json$")
+THEMES = os.path.join(FOLDER, "themes")  # one .json file per colour theme
+THEME_NAME = re.compile(r"^[A-Za-z0-9_\-]{1,40}\.json$")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -31,10 +33,20 @@ class Handler(BaseHTTPRequestHandler):
         if name == "api/databases":
             names = sorted((n for n in os.listdir(FOLDER) if DB_NAME.match(n)), key=str.lower)
             return self.reply(200, json.dumps(names).encode())
-        if name not in PAGES and not DB_NAME.match(name):
+        if name == "api/themes":
+            try:
+                names = sorted(n for n in os.listdir(THEMES) if THEME_NAME.match(n))
+            except FileNotFoundError:
+                names = []
+            return self.reply(200, json.dumps(names).encode())
+        if name in PAGES or DB_NAME.match(name):
+            path = os.path.join(FOLDER, name)
+        elif name.startswith("themes/") and THEME_NAME.match(name[len("themes/"):]):
+            path = os.path.join(THEMES, name[len("themes/"):])
+        else:
             return self.reply(404)
         try:
-            with open(os.path.join(FOLDER, name), "rb") as f:
+            with open(path, "rb") as f:
                 self.reply(200, f.read(), PAGES.get(name, "application/json"))
         except FileNotFoundError:
             self.reply(404)

@@ -1,4 +1,4 @@
-/* Colours live here. A theme only has to replace these. */
+/* Colours live here. These are the Purple theme, used until a theme file from the themes folder is applied (see script.js). */
 :root {
   --accent: #7c3aed;      /* buttons and highlights */
   --accent-2: #8b5cf6;    /* bars, card edges, arrows */
@@ -11,6 +11,7 @@
   --panel: #171126;
   --text: #f1ecfb;
   --strong: #fff;         /* headings and big numbers */
+  --on-accent: #fff;      /* text on an accent-coloured button */
   --page: #0b0812;
   --glow: #2e1065;        /* top of the page background */
   --deep: #000;           /* summary cards, totals bars, tooltips */
@@ -30,28 +31,6 @@
   --backdrop: rgba(0, 0, 0, 0.7);
   --shine: rgba(255, 255, 255, 0.45);
   --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23f1ecfb' stroke-width='2'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
-}
-
-/* ---- Themes (chosen in Settings) ---- */
-:root[data-theme="midnight"] {
-  --accent: #2563eb; --accent-2: #3b82f6; --hover: #17233f; --muted: #93a4c4; --line: #263552; --field: #0a0f1c; --panel: #0f1626;
-  --text: #e8eefb; --page: #060912; --glow: #0f2a5e; --deep-line: #16203a; --track: #16203a; --soft: #dbeafe; --soft-text: #0f2a5e;
-  --focus: #60a5fa; --danger-line: #5b2540; --nav: #14213d; --pill: #93c5fd; --scroll: rgba(147, 164, 196, 0.35); --scroll-hover: rgba(147, 164, 196, 0.55);
-  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23e8eefb' stroke-width='2'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
-}
-:root[data-theme="forest"] {
-  --accent: #059669; --accent-2: #10b981; --hover: #14302a; --muted: #9bb8ae; --line: #254238; --field: #08120f; --panel: #0e1c17;
-  --text: #e9f7f1; --page: #050d0a; --glow: #064e3b; --deep-line: #15302a; --track: #15302a; --soft: #d1fae5; --soft-text: #064e3b;
-  --focus: #34d399; --danger-line: #6b2b45; --nav: #11302a; --pill: #6ee7b7; --scroll: rgba(155, 184, 174, 0.35); --scroll-hover: rgba(155, 184, 174, 0.55);
-  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23e9f7f1' stroke-width='2'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
-}
-:root[data-theme="light"] {
-  --accent: #7c3aed; --accent-2: #8b5cf6; --hover: #ece6fb; --red: #d9304f; --green: #0f9f6e; --muted: #6b5f86; --line: #d9d0ee; --field: #f6f3fd;
-  --panel: #fff; --text: #231a3a; --strong: #160f2b; --page: #f4f1fb; --glow: #e2d8fb; --deep: #fff; --deep-line: #e3dcf3; --track: #e6def7;
-  --soft: #ede9fe; --soft-text: #4c1d95; --focus: #7c3aed; --danger: #e11d48; --danger-line: #f3b3c1; --nav: #ede9fe; --pill: #6d28d9; --mark-text: #fff;
-  --scroll: rgba(107, 95, 134, 0.35); --scroll-hover: rgba(107, 95, 134, 0.55); --shadow: rgba(60, 30, 120, 0.12); --backdrop: rgba(20, 10, 40, 0.45);
-  --shine: rgba(124, 58, 237, 0.25);
-  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23231a3a' stroke-width='2'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
 }
 
 /* ---- Page ---- */
@@ -133,7 +112,7 @@ input[type="date"]::-webkit-calendar-picker-indicator { margin-right: 0; }
 button {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 600;
   cursor: pointer;
   transition: transform 0.1s, filter 0.2s;
@@ -153,7 +132,7 @@ button.small.icon { display: inline-flex; align-items: center; justify-content: 
 
 .sidebar button { text-align: left; background: transparent; border-color: transparent; }
 .sidebar button:hover { background: var(--hover); filter: none; }
-.sidebar button[aria-current] { background: var(--accent); color: #fff; }
+.sidebar button[aria-current] { background: var(--accent); color: var(--on-accent); }
 
 /* ---- Dropdowns ---- */
 .combo { position: relative; display: grid; }
@@ -165,7 +144,7 @@ button.small.icon { display: inline-flex; align-items: center; justify-content: 
 .pick:hover { filter: none; }
 .listbox { position: absolute; z-index: 1; top: calc(100% + 4px); left: 0; right: 0; max-height: 160px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; background: var(--field); border: 1px solid var(--line); border-radius: 10px; }
 .listbox li { padding: 8px 12px; border-radius: 6px; cursor: pointer; }
-.listbox li:hover, .listbox li[aria-selected="true"] { background: var(--accent); color: #fff; }
+.listbox li:hover, .listbox li[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
 
 /* ---- Header ---- */
 header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 18px; }
@@ -187,7 +166,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 #dbChoices li { margin: 2px 0; padding: 0; }
 #dbChoices li:hover { background: none; }
 #dbMenu button { width: 100%; text-align: left; padding: 8px 12px; font-weight: 400; color: var(--text); background: transparent; border: 0; border-radius: 6px; }
-#dbMenu button:hover, #dbMenu button[aria-current] { background: var(--accent); color: #fff; filter: none; }
+#dbMenu button:hover, #dbMenu button[aria-current] { background: var(--accent); color: var(--on-accent); filter: none; }
 #dbMenu #openBtn { margin-top: 6px; border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; }
 #dbNote { margin: 6px 12px; font-size: 0.8rem; color: var(--muted); }
 
@@ -325,7 +304,7 @@ tr.overdue td:first-child { color: var(--red); font-weight: 700; }
 .month-bar strong { min-width: 9.5em; text-align: center; font-size: 1.1rem; }
 /* the month arrows: clearly visible, with a violet edge */
 .month-bar > button, .pager > button { width: 38px; height: 38px; padding: 0; display: grid; place-items: center; font-size: 1.5rem; font-weight: 700; line-height: 1; color: var(--strong); background: var(--nav); border: 1px solid var(--accent-2); }
-.month-bar > button:hover:not(:disabled), .pager > button:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.month-bar > button:hover:not(:disabled), .pager > button:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); }
 .month-bar > button:disabled, .pager > button:disabled { opacity: 0.3; }
 .month-actions { display: flex; gap: 8px; margin-left: auto; }
 #deleteBudgetBtn { color: var(--red); border-color: var(--danger-line); }
@@ -363,7 +342,16 @@ dialog label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted);
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 #confirmDialog h2 { font-size: 1.15rem; }
 .setting { display: block; margin-bottom: 6px; }
-.combo + .setting { margin-top: 14px; }
+.setting-group { margin-bottom: 14px; }
+/* Accent colour choices */
+.accent-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.swatch { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid var(--line); }
+.swatch[aria-checked="true"] { border-color: var(--strong); box-shadow: 0 0 0 2px var(--accent-2); }
+#accentCustom { width: 34px; height: 34px; padding: 2px; border-radius: 50%; cursor: pointer; }
+#accentCustom::-webkit-color-swatch-wrapper { padding: 0; }
+#accentCustom::-webkit-color-swatch { border: 0; border-radius: 50%; }
+#accentCustom::-moz-color-swatch { border: 0; border-radius: 50%; }
+#accentReset { padding: 5px 10px; font-size: 0.8rem; margin-left: auto; }
 #settingsDialog hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
 
 /* Payment list; the right padding keeps the scrollbar off the buttons */

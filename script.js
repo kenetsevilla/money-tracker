@@ -54,14 +54,77 @@ const DATE_FORMATS = {
 };
 const pad = (n) => String(n).padStart(2, "0");
 
-// The colour theme is a display setting, kept in this browser like the date format
-const THEMES = { purple: "Purple", midnight: "Midnight blue", forest: "Forest green", light: "Light" };
-let theme = "purple";
+// ---- Themes: every theme is a .json file in the themes folder, and the accent colour can be changed on top of any of them ----
+//   { "name": "Light", "mode": "light" | "dark", "colors": { "accent": "#7c3aed", "panel": "#ffffff", ... } }
+// The colour names are the variables at the top of style.css, without the leading "--".
+// The theme, accent and last look are kept in this browser, like the date format
+const ACCENTS = ["#7c3aed", "#2563eb", "#0d9488", "#059669", "#db2777", "#ea580c"];
+const COLOR = /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\))$/i; // theme files may only hold plain colours
+const HEX = /^#[0-9a-f]{6}$/i;
+let themes = {}; // file name without .json -> { name, mode, colors }
+let themeId = "purple";
+let accent = ""; // empty keeps the theme's own accent
+let applied = []; // the variables set on the page right now
+
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const mix = (a, b, amount) => { // 0 gives a, 1 gives b
+  const x = rgb(a), y = rgb(b);
+  return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * amount).toString(16).padStart(2, "0")).join("");
+};
+const brightness = (hex) => {
+  const [r, g, b] = rgb(hex).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+// Everything that belongs to the accent follows the one colour that was picked
+function withAccent(colors, mode, pick) {
+  const light = mode === "light";
+  return {
+    ...colors, accent: pick, "accent-2": mix(pick, "#ffffff", 0.15),
+    focus: light ? pick : mix(pick, "#ffffff", 0.35),
+    soft: mix(pick, "#ffffff", 0.85), "soft-text": mix(pick, "#000000", 0.7),
+    nav: mix(pick, colors.panel, light ? 0.88 : 0.8), pill: light ? mix(pick, "#000000", 0.2) : mix(pick, "#ffffff", 0.5),
+    glow: light ? mix(pick, "#ffffff", 0.8) : mix(pick, "#000000", 0.6),
+  };
+}
+
+function applyColors(colors) {
+  const root = document.documentElement.style;
+  applied.forEach((name) => root.removeProperty("--" + name));
+  const all = {
+    ...colors,
+    "on-accent": brightness(colors.accent) > 0.45 ? "#111111" : "#ffffff", // dark text on a light accent
+    arrow: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='" +
+      encodeURIComponent(colors.text) + "' stroke-width='2'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E\")",
+  };
+  applied = Object.keys(all);
+  Object.entries(all).forEach(([name, value]) => root.setProperty("--" + name, value));
+}
+
+// A theme file is used only when it has a name and plain colours, including the ones the accent needs
+function cleanTheme(file) {
+  const colors = file && typeof file.colors === "object" && file.colors ? file.colors : {};
+  const valid = Object.fromEntries(Object.entries(colors).filter(([key, value]) => /^[a-z0-9-]+$/.test(key) && typeof value === "string" && COLOR.test(value)));
+  const needed = ["accent", "panel", "text"];
+  if (typeof file?.name !== "string" || !file.name.trim() || needed.some((key) => !HEX.test(valid[key] || ""))) return null;
+  return { name: file.name.trim(), mode: file.mode === "light" ? "light" : "dark", colors: valid };
+}
+
+function showTheme() {
+  const theme = themes[themeId];
+  if (!theme) return; // without theme files the style sheet's colours stay
+  const colors = accent ? withAccent(theme.colors, theme.mode, accent) : theme.colors;
+  applyColors(colors);
+  try { localStorage.setItem("themeColors", JSON.stringify(colors)); } catch {}
+}
+
 try {
-  const saved = localStorage.getItem("theme");
-  if (Object.hasOwn(THEMES, saved)) theme = saved;
+  themeId = localStorage.getItem("theme") || themeId;
+  const picked = localStorage.getItem("accent");
+  if (HEX.test(picked)) accent = picked;
+  const last = JSON.parse(localStorage.getItem("themeColors")); // the last look, so the page does not flash
+  if (last && HEX.test(last.accent || "")) applyColors(last);
 } catch {}
-document.documentElement.dataset.theme = theme;
 let dateFormat = "iso";
 try {
   const saved = localStorage.getItem("dateFormat");
@@ -713,13 +776,53 @@ $("dateFormat").onchange = () => {
   render();
 };
 
-$("theme").replaceChildren(...Object.entries(THEMES).map(([key, name]) => new Option(name, key)));
-$("theme").value = theme;
+async function loadThemes() {
+  const files = await fetch("api/themes", { cache: "no-store" }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+  const loaded = await Promise.all(files.map((file) => fetch("themes/" + file, { cache: "no-store" })
+    .then((r) => r.json()).then((theme) => [file.replace(/\.json$/, ""), cleanTheme(theme)]).catch(() => null)));
+  themes = Object.fromEntries(loaded.filter((item) => item && item[1]));
+  const ids = Object.keys(themes).sort((a, b) => (a === "purple" ? -1 : b === "purple" ? 1 : themes[a].name.localeCompare(themes[b].name)));
+  if (!themes[themeId]) themeId = themes.purple ? "purple" : ids[0];
+  $("themeRow").hidden = $("accentGroup").hidden = ids.length === 0; // both need a theme file to work from
+  $("theme").replaceChildren(...ids.map((id) => new Option(themes[id].name, id)));
+  $("theme").value = themeId;
+  showTheme();
+  drawAccents();
+}
 $("theme").onchange = () => {
-  theme = $("theme").value;
-  document.documentElement.dataset.theme = theme;
-  try { localStorage.setItem("theme", theme); } catch {}
+  themeId = $("theme").value;
+  try { localStorage.setItem("theme", themeId); } catch {}
+  showTheme();
+  drawAccents();
 };
+
+// The accent: a few ready colours and any colour of your own. Without a pick the theme's own accent is used.
+function setAccent(pick) {
+  accent = pick;
+  try { pick ? localStorage.setItem("accent", pick) : localStorage.removeItem("accent"); } catch {}
+  showTheme();
+  drawAccents();
+}
+function drawAccents() {
+  const current = (accent || themes[themeId]?.colors.accent || "#7c3aed").toLowerCase();
+  $("accentSwatches").replaceChildren(...ACCENTS.map((pick) => {
+    const swatch = make("button", "swatch");
+    swatch.type = "button";
+    swatch.style.background = pick;
+    swatch.title = pick;
+    swatch.setAttribute("role", "radio");
+    swatch.setAttribute("aria-checked", String(pick === current));
+    swatch.setAttribute("aria-label", "Accent " + pick);
+    swatch.onclick = () => setAccent(pick);
+    return swatch;
+  }));
+  $("accentCustom").value = current;
+  $("accentReset").hidden = !accent;
+}
+$("accentCustom").oninput = () => setAccent($("accentCustom").value);
+$("accentReset").onclick = () => setAccent("");
+drawAccents();
+loadThemes();
 
 $("gearBtn").onclick = () => $("settingsDialog").showModal();
 $("settingsClose").onclick = () => $("settingsDialog").close();

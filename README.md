@@ -11,6 +11,7 @@ Money Tracker is built with plain HTML, CSS and JavaScript and a tiny Python ser
 - [Features](#features)
 - [How the panels connect](#how-the-panels-connect)
 - [Getting started](#getting-started)
+- [Themes](#themes)
 - [Databases and data format](#databases-and-data-format)
 - [Privacy and backups](#privacy-and-backups)
 - [Project structure](#project-structure)
@@ -23,22 +24,23 @@ Money Tracker is built with plain HTML, CSS and JavaScript and a tiny Python ser
 ### Savings
 
 - Record deposits and withdrawals with a date, place and note.
-- See your balance at a glance, and set a savings goal with a progress bar.
+- See your balance at a glance with the total deposited and withdrawn, and set a savings goal with a progress bar.
 - The history shows the newest entries; **View all** opens the full list, a page at a time.
 - Search and filter by date range, type, amount range and place.
+- **By place** adds up deposits and withdrawals for each place.
 - Archive entries to hide them and leave them out of the balance, and browse the archive by the month it was archived.
 
 ### Allowance
 
 - Create allowance periods (for example a week or a pay period), each with a start, an end and a note.
-- Receive and spend money inside a period and see its totals.
+- Receive and spend money inside a period and see its totals, and how much you can spend per day for the rest of an active period.
 - Periods that have ended are flagged, and any money left can be **transferred** to an active period.
 - Record spending that comes from, or goes into, Savings.
 - Archive periods you no longer need.
 
 ### Monthly budget
 
-- One budget per month. A new budget starts empty, so changing one month never changes another.
+- One budget per month. Changing one month never changes another. A new budget can start empty or copy the categories, limits and notes from an earlier month.
 - Give each category a monthly limit and an optional note, and see what is spent, remaining and used.
 - Optionally **link the allowance** to a month, so it appears as its own row with its spending.
 - Review expenses with **View all**, including the same filters as Savings.
@@ -49,6 +51,7 @@ Money Tracker is built with plain HTML, CSS and JavaScript and a tiny Python ser
 - Record bills with an amount, a due date and a note.
 - Choose how a bill repeats: daily, weekly, monthly, yearly, once, or **seasonal** (no fixed due date).
 - Overdue, due-this-month, paid-this-month and total amounts are shown on cards.
+- A red **!** marks a bill that is overdue or due within a week. Hover it to see when it is due.
 - Paying a bill records the date, amount and how it was paid, and moves a repeating bill to its next due date.
 - Optionally take the payment from Savings, which creates the matching withdrawal.
 - Undo the latest payment, which also reverses the Savings withdrawal.
@@ -57,8 +60,13 @@ Money Tracker is built with plain HTML, CSS and JavaScript and a tiny Python ser
 
 - Track money you owe and money owed to you, with partial and full repayments.
 - Outstanding and fully paid debts are listed separately, with the most recently settled first.
+- A progress bar shows how much of each debt is repaid, and a red **!** marks one that is overdue or due within a week.
 - Optionally pay or receive through Savings, which creates the matching entry.
 - Archive finished debts.
+
+### Settings
+
+- Choose a colour **theme** and an **accent** colour, and how dates are shown. Your choices are remembered in your browser.
 
 ---
 
@@ -111,6 +119,24 @@ Keep the terminal window open while you use the app, and press `Ctrl + C` to sto
 
 ---
 
+## Themes
+
+Each theme is a `.json` file in the `themes` folder, so you can edit one or add your own without touching the code. Any valid file in the folder appears in **Settings → Theme** the next time the page loads.
+
+```json
+{
+  "name": "Midnight blue",
+  "mode": "dark",
+  "colors": { "accent": "#2563eb", "panel": "#0f1626", "text": "#e8eefb", "page": "#060912" }
+}
+```
+
+- `mode` is `dark` or `light`. It decides how a custom accent colour is blended into the theme.
+- `colors` use the colour names at the top of `style.css` (without the leading `--`), written as `#rrggbb` or `rgba(...)`. `accent`, `panel` and `text` are required. Copy `themes/purple.json` to start a new theme.
+- A file that is invalid is skipped. If the folder is missing, the app uses the built-in Purple colours.
+
+---
+
 ## Databases and data format
 
 Each database is one `.json` file in the project folder. You can keep several, for example one per person, and switch between them from the database menu. When the app starts it opens the first database it finds. Files you open or import from elsewhere are copied into the project folder.
@@ -140,10 +166,10 @@ All amounts are in pesos, and dates are `YYYY-MM-DD`. A trimmed example:
 - Back up your database files regularly. Copying the `.json` files is enough.
 
 > [!WARNING]
-> Your database files contain personal financial information. Do not commit them to a public repository. Add this to a `.gitignore` file:
+> Your database files contain personal financial information. Do not commit them to a public repository. Add this to a `.gitignore` file. The leading `/` matches only the project folder itself, so the files in `themes/` are not ignored:
 >
 > ```gitignore
-> *.json
+> /*.json
 > *.tmp
 > ```
 
@@ -157,6 +183,11 @@ money-tracker/
 ├── style.css          # Styling
 ├── script.js          # Application logic
 ├── server.py          # Local server that saves the databases
+├── themes/            # One .json file per colour theme
+│   ├── purple.json
+│   ├── midnight.json
+│   ├── forest.json
+│   └── light.json
 └── README.md
 ```
 
@@ -171,4 +202,5 @@ Your databases are created next to `server.py` the first time you save, so they 
 | "Permission denied" when starting | Port 80 needs administrator rights on macOS and Linux. Use `sudo`, or change `PORT` in `server.py`. |
 | "Address already in use" | Another program is using port 80. Close it, or change `PORT` in `server.py`. |
 | The page opens but changes are not saved | Check that the server window is still running and that you opened the app through `http://localhost`, not by opening `index.html` directly. |
+| The Theme setting is missing or empty | The `themes` folder must sit next to `server.py`, and the app must be opened through `http://localhost`. |
 | A file is refused when opened | It does not match the expected format. Open a copy that was saved by Money Tracker. |
