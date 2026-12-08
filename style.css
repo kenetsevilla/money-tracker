@@ -373,10 +373,10 @@ dialog label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted);
 #payList b { color: var(--strong); white-space: nowrap; }
 
 /* A new item: a dark bar sweeps in from the left, its message slides in, then the bar sweeps away to the right */
-.sweep { position: absolute; z-index: 2; background: var(--sweep); color: #fff; overflow: hidden; pointer-events: none; animation: sweep 2.4s ease-in-out forwards; }
+.sweep { position: absolute; z-index: 2; background: var(--sweep); color: #fff; overflow: hidden; pointer-events: none; animation: sweep 1.8s ease-in-out forwards; }
 .sweep.inside { inset: 0; border-radius: inherit; }
 /* The message slides in from the left edge and stops in the middle */
-.sweep span { position: absolute; top: 50%; left: 50%; font: italic 400 1.05rem/1 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.06em; white-space: nowrap; text-shadow: 0 0 14px var(--accent-2); animation: sweep-text 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.sweep span { position: absolute; top: 50%; left: 50%; font: italic 400 1.05rem/1 "Segoe UI", system-ui, sans-serif; letter-spacing: 0.06em; white-space: nowrap; text-shadow: 0 0 14px var(--accent-2); animation: sweep-text 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 .moves li { position: relative; }
 /* The bar covers the whole row. Only the edge that moves is cut on the diagonal (--skew is set in script.js from the row's height). */
 @keyframes sweep {

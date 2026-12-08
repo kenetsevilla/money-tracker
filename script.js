@@ -299,7 +299,7 @@ function sweep(el, message) {
     bar.classList.add("inside");
     el.append(bar);
   }
-  setTimeout(() => bar.remove(), 2600); // a timer, because a hidden panel never finishes its animation
+  setTimeout(() => bar.remove(), 2000); // a timer, because a hidden panel never finishes its animation
 }
 
 // added: where the new item shows up, as { rows: selector, message }, so it can be announced
