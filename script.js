@@ -958,13 +958,30 @@ function setLocked(input, locked, text) {
   combo.classList.toggle("locked", locked);
   combo.querySelectorAll("button").forEach((b) => { b.disabled = locked; });
 }
+// What each side of a Savings <-> Allowance transfer says about it. The two notes are independent: each side describes itself.
+const TRANSFER_NOTES = {
+  savings: { IN: "Taken from allowance", OUT: "Added to allowance" }, // the entry in Savings: money in or out
+  allowance: { IN: "Taken from savings", OUT: "Added to savings" }, // the record in Allowance: money in or out
+};
+
+// Ticking the box fills in the note (a note you typed yourself is kept); unticking clears it again
+const SAVINGS_AUTO_NOTES = Object.values(TRANSFER_NOTES.savings);
+function setAllowanceNote() {
+  const note = $("note");
+  if (note.value.trim() !== "" && !SAVINGS_AUTO_NOTES.includes(note.value)) return;
+  note.value = $("toAllowance").checked ? TRANSFER_NOTES.savings[$("type").value] : "";
+}
 $("toAllowance").onchange = () => {
   setLocked($("where"), $("toAllowance").checked, $("toAllowance").checked ? "Allowance" : "");
+  setAllowanceNote();
   closePlaces();
   showTransferHint();
 };
 follow($("where"), $("toAllowance"), "Allowance");
-$("type").addEventListener("change", showTransferHint);
+$("type").addEventListener("change", () => {
+  showTransferHint();
+  if ($("toAllowance").checked) setAllowanceNote(); // Deposit and Withdraw have different notes
+});
 $("addBtn").onclick = () => openEntry(null);
 $("closeBtn").onclick = () => $("entryDialog").close();
 
@@ -1213,7 +1230,7 @@ function syncTransfer(d, entry) {
   if (!isTransfer(entry)) return delete entry.link;
   entry.link = entry.link || newLink();
   transferPeriod(d, entry.date).transactions.push({ date: entry.date, type: entry.type === "OUT" ? "IN" : "OUT",
-    amount: entry.amount, what: "Savings", note: entry.note, link: entry.link, added });
+    amount: entry.amount, what: "Savings", note: TRANSFER_NOTES.allowance[entry.type === "OUT" ? "IN" : "OUT"], link: entry.link, added });
 }
 
 function addRow(body, values) { // body is the id of a table body, or the table body itself
@@ -1681,7 +1698,7 @@ $("allowForm").onsubmit = async (event) => {
       if (editingMove === null) all[i].transactions.push({ ...move, added: Date.now() });
       else all[i].transactions[editingMove] = { ...move, added: all[i].transactions[editingMove].added };
     })(d);
-    if (link) d.entries.push({ date: move.date, type: move.type === "IN" ? "OUT" : "IN", amount: move.amount, where: "Allowance", note: move.note, link });
+    if (link) d.entries.push({ date: move.date, type: move.type === "IN" ? "OUT" : "IN", amount: move.amount, where: "Allowance", note: TRANSFER_NOTES.savings[move.type === "IN" ? "OUT" : "IN"], link });
   };
   if (await save(change, editingMove === null ? { rows: "#viewBody .moves li", message: "New record added" } : null)) $("allowDialog").close();
   else $("allowError").textContent = $("status").textContent;
@@ -1695,12 +1712,12 @@ function showFromSavings() {
   if ($("fromSavingsRow").hidden) $("fromSavings").checked = false;
 }
 // The note is filled in for the savings checkbox, and cleared again unless the user wrote their own
-const SAVINGS_NOTES = ["Added to allowance", "Added to savings"];
+const ALLOWANCE_AUTO_NOTES = Object.values(TRANSFER_NOTES.allowance);
 function setSavingsNote() {
   const note = $("allowNote");
-  const own = note.value.trim() !== "" && !SAVINGS_NOTES.includes(note.value);
+  const own = note.value.trim() !== "" && !ALLOWANCE_AUTO_NOTES.includes(note.value);
   if (own) return;
-  note.value = $("fromSavings").checked ? ($("allowType").value === "IN" ? "Added to allowance" : "Added to savings") : "";
+  note.value = $("fromSavings").checked ? TRANSFER_NOTES.allowance[$("allowType").value] : "";
 }
 $("allowType").addEventListener("change", () => {
   if ($("fromSavings").checked) setLocked($("allowFor"), false);
