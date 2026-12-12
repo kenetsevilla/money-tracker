@@ -1259,12 +1259,17 @@ function showView(name) {
 document.querySelectorAll(".sidebar button[data-view]").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
 
 // The sidebar can shrink to icons only; the choice is kept with the other preferences
+const tight = matchMedia("(min-width: 761px) and (max-width: 1480px)"); // too narrow to fit the full sidebar beside the content
+tight.onchange = () => showSidebar();
 function showSidebar() {
-  document.querySelector(".layout").classList.toggle("slim", slim);
+  const layout = document.querySelector(".layout");
+  layout.classList.toggle("tight", tight.matches);
+  const narrow = slim || tight.matches; // a narrow window shows icons only, without changing the saved choice
+  layout.classList.toggle("slim", narrow);
   $("slimBtn").setAttribute("aria-pressed", String(slim));
   $("slimBtn").setAttribute("aria-label", slim ? "Expand the sidebar" : "Collapse the sidebar");
   document.querySelectorAll(".sidebar button").forEach((b) => {
-    if (slim) b.title = [...b.querySelectorAll(".nav-text > *")].map((s) => s.textContent).filter(Boolean).join(" — ");
+    if (narrow) b.title = [...b.querySelectorAll(".nav-text > *")].map((s) => s.textContent).filter(Boolean).join(" — ");
     else b.removeAttribute("title");
   });
 }
@@ -2455,7 +2460,7 @@ function svgEl(tag, attrs = {}, text = "") {
 function chartFrame(box, labels, low, high) {
   const svg = svgEl("svg", { viewBox: "0 0 480 200", role: "img", class: "chart" });
   const x = (i) => 30 + (i + 0.5) * (430 / labels.length);
-  const y = (v) => 170 - ((v - low) / ((high - low) || 1)) * 150;
+  const y = (v) => 170 - ((v - low) / ((high - low) || 1)) * 125; // room above for the value label
   svg.append(svgEl("line", { x1: 20, x2: 470, y1: y(0), y2: y(0), class: "axis" }));
   labels.forEach((name, i) => svg.append(svgEl("text", { x: x(i), y: 192, class: "tick", "text-anchor": "middle" }, name)));
   box.replaceChildren(svg);

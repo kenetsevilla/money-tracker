@@ -45,7 +45,7 @@ html:has(dialog[open]) { overflow: hidden; } /* the page behind a pop-up stays p
 body {
   margin: 0;
   min-height: 100vh;
-  padding: 32px 16px;
+  padding: 0 16px;
   font-family: "Segoe UI", system-ui, sans-serif;
   background: linear-gradient(180deg, var(--glow) 0, var(--page) 360px);
   background-repeat: no-repeat;
@@ -69,19 +69,20 @@ h2 { margin: 0 0 14px; font-size: 1.05rem; }
 }
 
 /* ---- Layout: sidebar at the screen edge, content centred ---- */
-.layout { display: grid; grid-template-columns: minmax(190px, 1fr) minmax(0, 1100px) minmax(0, 1fr); align-items: flex-start; gap: 24px; }
-main { grid-column: 2; width: 100%; min-width: 0; }
-.sidebar { grid-column: 1; justify-self: start; position: sticky; top: 16px; height: calc(100vh - 32px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; width: 190px; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
-.brand { margin: 4px 8px 10px; font-weight: 700; font-size: 1.1rem; }
+.layout { --side: 160px; }
+.layout.slim { --side: 64px; }
+/* The content is always centred and keeps its width; the sidebar floats beside it */
+main { width: min(1100px, 100%); margin: 0 auto; min-width: 0; padding: 32px 0; }
+/* Not enough room beside it: only then does the content give way */
+@media (min-width: 761px) and (max-width: 1260px) { .layout { padding-left: 76px; } }
+.layout.tight #slimBtn { display: none; }
+.sidebar { position: fixed; top: 16px; bottom: 16px; left: 16px; z-index: 5; box-sizing: border-box; width: var(--side); overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 6px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
+.brand { margin: 4px 8px 10px; font-weight: 700; font-size: 1rem; white-space: nowrap; }
 
-@media (max-width: 1100px) {
-  .layout { grid-template-columns: 190px minmax(0, 1fr); }
-  .layout.slim { grid-template-columns: 64px minmax(0, 1fr); }
-}
 @media (max-width: 760px) {
-  .layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  main { grid-column: 1; }
-  .sidebar, .layout.slim .sidebar { justify-self: stretch; position: static; flex-direction: row; flex-wrap: wrap; width: auto; height: auto; padding: 14px; }
+  body { padding: 16px; }
+  main { width: 100%; padding: 14px 0 0; }
+  .sidebar, .layout.slim .sidebar { position: static; width: auto; flex-direction: row; flex-wrap: wrap; padding: 14px; border: 1px solid var(--line); border-radius: 18px; }
   .layout.slim .nav-text { display: flex; }
   .sidebar-foot { flex-direction: row; margin-top: 0; padding-top: 0; border-top: 0; }
   #slimBtn { display: none; }
@@ -135,18 +136,17 @@ button.small { background: transparent; border-color: var(--line); padding: 5px 
 button.small.delete { border-color: var(--danger-line); color: var(--red); }
 button.small.icon { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; padding: 6px 8px; }
 
-.sidebar button { position: relative; display: flex; align-items: center; gap: 12px; text-align: left; background: transparent; border-color: transparent; }
+.sidebar button { position: relative; display: flex; align-items: center; gap: 10px; padding: 9px 10px; text-align: left; background: transparent; border-color: transparent; }
 .nav-icon { flex: none; }
 .nav-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
-.nav-text small { font-size: 0.75rem; font-weight: 400; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-text small { font-size: 0.72rem; font-weight: 400; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav-text small:empty { display: none; }
 .nav-dot { position: absolute; left: 22px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); border: 2px solid var(--panel); }
 .sidebar button[aria-current] .nav-dot { border-color: var(--accent); }
 .sidebar-foot { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
 #slimBtn .nav-icon { transition: transform 0.2s; }
 .layout.slim #slimBtn .nav-icon { transform: rotate(180deg); }
-.layout.slim { grid-template-columns: minmax(64px, 1fr) minmax(0, 1100px) minmax(0, 1fr); }
-.layout.slim .sidebar { width: 64px; padding: 14px 8px; }
+.layout.slim .sidebar { padding: 10px 8px; }
 .layout.slim .nav-text, .layout.slim .brand { display: none; }
 .layout.slim .sidebar button { justify-content: center; padding: 10px; }
 .layout.slim .nav-dot { left: 30px; }
