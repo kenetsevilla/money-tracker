@@ -199,7 +199,7 @@
             <button id="billPaidAllBtn" class="toggle" type="button" aria-haspopup="dialog" hidden>View all</button>
           </div>
           <table>
-            <thead><tr><th>Date paid</th><th>Bill</th><th>Amount paid</th><th>Paid via</th><th>Note</th><th></th></tr></thead>
+            <thead><tr><th>Date paid</th><th>Bill</th><th>Amount paid</th><th>Paid via</th><th>Paid with</th><th>Note</th><th></th></tr></thead>
             <tbody id="billPaidRows"></tbody>
           </table>
         </section>
@@ -474,9 +474,14 @@
       <input id="billPayDate" type="date" aria-label="Date paid" required>
       <input id="billPayAmount" type="number" min="0.01" step="0.01" placeholder="Amount paid" aria-label="Amount paid" required>
       <div class="combo">
-        <input id="billPayVia" role="combobox" aria-label="Paid via" aria-controls="billPayViaList" aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="Paid via (e.g. Cash, Debit Card)" required pattern=".*\S.*" title="Please fill out this field">
+        <input id="billPayVia" role="combobox" aria-label="Paid via" aria-controls="billPayViaList" aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="Paid via (e.g. Savings, Allowance)" required pattern=".*\S.*" title="Please fill out this field">
         <button id="billPayViaToggle" class="combo-toggle" type="button" aria-label="Show saved ways to pay" tabindex="-1"></button>
         <ul id="billPayViaList" class="listbox" role="listbox" hidden></ul>
+      </div>
+      <div class="combo">
+        <input id="billPayMethod" role="combobox" aria-label="Paid with" aria-controls="billPayMethodList" aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="Paid with (e.g. Cash, Debit Card)" required pattern=".*\S.*" title="Please fill out this field.">
+        <button id="billPayMethodToggle" class="combo-toggle" type="button" aria-label="Show ways to pay" tabindex="-1"></button>
+        <ul id="billPayMethodList" class="listbox" role="listbox" hidden></ul>
       </div>
       <input id="billPayNote" placeholder="Note (optional)" aria-label="Payment note">
       <label class="check"><input id="billFromSavings" type="checkbox"> <span>Take this from savings</span></label>

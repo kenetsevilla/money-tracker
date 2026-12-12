@@ -53,7 +53,7 @@ Money Tracker is built with plain HTML, CSS and JavaScript and a tiny Python ser
 - Overdue, due-this-month, paid-this-month and total amounts are shown on cards.
 - A red **!** marks a bill that is overdue or due within a week. Hover it to see when it is due.
 - Paying a bill records the date, amount and how it was paid, and moves a repeating bill to its next due date. **View all** opens the full payment history with search and filters.
-- Optionally take the payment from Savings, which creates the matching withdrawal.
+- Optionally take the payment from Savings (ticked by default), which creates the matching withdrawal. "Paid via" (cash, card, etc.) is separate.
 - Undo the latest payment, which also reverses the Savings withdrawal.
 
 ### Debt

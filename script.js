@@ -9,7 +9,7 @@
 //                     "transactions": [{ "date", "type": "IN" | "OUT", "amount", "what", "note" }] }],
 //     "bills":     [{ "name", "amount", "due", "repeat": "none" | "weekly" | "monthly" | "yearly", "note",
 //                     "paid": true once a bill that does not repeat is paid,
-//                     "payments": [{ "date", "amount", "note", "via" (how it was paid), "for" (the due date it paid), "added" }] }],
+//                     "payments": [{ "date", "amount", "note", "via" (where it came from), "method" (what was used: cash, card...), "for" (the due date it paid), "added" }] }],
 //     "budgets":   [{ "month": "YYYY-MM", "allowanceLinked": true once the allowance is added to this month,
 //                     "categories": [{ "name", "limit", "note" }],
 //                     "expenses":   [{ "date", "category", "amount", "note" }] }]
@@ -2189,7 +2189,7 @@ const paidBills = () => data.bills.filter((b) => !b.archived)
 
 // Only a bill's latest payment can be undone
 function billPaidRow(tbody, { b, p, latest }) {
-  const { row, cell } = addRow(tbody, [showDate(p.date), b.name, moneyText(Number(p.amount)), p.via || "—", p.note || ""]);
+  const { row, cell } = addRow(tbody, [showDate(p.date), b.name, moneyText(Number(p.amount)), p.via || "—", p.method || "—", p.note || ""]);
   row.cells[2].className = "debt-amount";
   wrapText(row.cells[1], "name-cell");
   wrapText(row.cells[4], "note-cell");
@@ -2215,10 +2215,10 @@ function billPaidRow(tbody, { b, p, latest }) {
 }
 
 $("billPaidAllBtn").onclick = () => openAll({
-  title: "Paid", columns: ["Date paid", "Bill", "Amount paid", "Paid via", "Note", ""],
+  title: "Paid", columns: ["Date paid", "Bill", "Amount paid", "Paid via", "Paid with", "Note", ""],
   items: paidBills,
   date: ({ p }) => p.date, amount: ({ p }) => Number(p.amount), place: ({ p }) => p.via || "—", placeLabel: "Paid via",
-  text: ({ b, p }) => [p.date, b.name, p.amount, p.via, p.note].join(" "),
+  text: ({ b, p }) => [p.date, b.name, p.amount, p.via, p.method, p.note].join(" "),
   build: billPaidRow,
 });
 
@@ -2266,7 +2266,9 @@ function openBillPay(bill) {
   $("billPayNote").value = bill.note || ""; // the bill's note comes along, and can be changed
   $("billFromSavings").checked = true; // most bills are paid from savings, so this starts ticked
   setLocked($("billPayVia"), true, "Savings");
+  $("billPayMethod").value = "";
   closeViaPlaces();
+  closeMethodPlaces();
   $("billPayError").textContent = "";
   $("billPayDialog").showModal();
 }
@@ -2278,6 +2280,7 @@ $("billPayForm").onsubmit = async (event) => {
   };
   const fromSavings = $("billFromSavings").checked;
   payment.via = fromSavings ? "Savings" : $("billPayVia").value.trim();
+  payment.method = $("billPayMethod").value.trim(); // what was actually used to pay (cash, card...)
   const change = (d) => {
     changeItem("bills", payingBill, (list, i) => {
       const bill = list[i];
@@ -2302,6 +2305,9 @@ $("billFromSavings").onchange = () => {
   closeViaPlaces();
 };
 follow($("billPayVia"), $("billFromSavings"), "Savings");
+const METHODS = ["Cash", "Debit Card", "Credit Card", "Bank Transfer", "E-Wallet"];
+const closeMethodPlaces = placeBox($("billPayMethod"), $("billPayMethodToggle"), $("billPayMethodList"),
+  () => uniquePlaces([...METHODS, ...data.bills.flatMap((b) => b.payments.map((p) => p.method || ""))]));
 
 $("billsToggle").onclick = () => {
   billsArchived = !billsArchived;
