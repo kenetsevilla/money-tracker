@@ -141,7 +141,7 @@ button.small.icon { display: inline-flex; align-items: center; justify-content: 
 .nav-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .nav-text small { font-size: 0.72rem; font-weight: 400; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nav-text small:empty { display: none; }
-.nav-dot { position: absolute; left: 22px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); border: 2px solid var(--panel); }
+.nav-dot { position: absolute; left: 22px; top: 4px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--red); color: var(--mark-text); font-size: 0.6rem; font-style: normal; font-weight: 800; line-height: 1; border: 2px solid var(--panel); box-sizing: content-box; }
 .sidebar button[aria-current] .nav-dot { border-color: var(--accent); }
 .sidebar-foot { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
 #slimBtn .nav-icon { transition: transform 0.2s; }
@@ -149,7 +149,7 @@ button.small.icon { display: inline-flex; align-items: center; justify-content: 
 .layout.slim .sidebar { padding: 10px 8px; }
 .layout.slim .nav-text, .layout.slim .brand { display: none; }
 .layout.slim .sidebar button { justify-content: center; padding: 10px; }
-.layout.slim .nav-dot { left: 30px; }
+.layout.slim .nav-dot { left: 28px; }
 .sidebar button:hover { background: var(--hover); filter: none; }
 .sidebar button[aria-current] { background: var(--accent); color: var(--on-accent); }
 
@@ -437,3 +437,5 @@ dialog label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted);
 .track { height: 8px; border-radius: 99px; background: var(--track); overflow: hidden; }
 .fill { height: 100%; border-radius: 99px; background: var(--accent-2); }
 .fill.over { background: var(--red); }
+.range { margin: -8px 0 8px; font-size: 0.85rem; }
+.big { margin: 0 0 14px; font-size: 1.4rem; }

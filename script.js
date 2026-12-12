@@ -2367,18 +2367,24 @@ styleSelect($("allowType"), "Type");
 showView(location.hash.slice(1));
 
 // ---- Overview and sidebar numbers ----
+// A bill or debt counts for this month when it is due by the end of the month (late ones too); a debt with no due date counts every month
 function figures() {
   const today = todayText();
+  const month = today.slice(0, 7);
   const live = data.entries.filter((e) => !e.archived);
   const savings = live.reduce((sum, e) => sum + toCents(e.amount) * (e.type === "IN" ? 1 : -1), 0);
   const moves = data.allowance.filter((p) => !p.archived).flatMap((p) => p.transactions);
   const allowance = moveTotal(moves, "IN") - moveTotal(moves, "OUT");
   const unpaid = data.bills.filter((b) => !b.archived && !b.paid);
-  const bills = unpaid.reduce((sum, b) => sum + toCents(b.amount), 0);
-  const urgent = unpaid.filter((b) => b.due && daysUntil(b.due, today) <= DUE_SOON_DAYS).length; // overdue ones count too
-  const debts = (type) => data.debts.filter((d) => !d.archived && d.type === type);
-  const left = (type) => debts(type).reduce((sum, d) => sum + Math.max(0, leftCents(d)), 0);
-  return { today, live, savings, allowance, bills, urgent, owe: left("OWE"), owed: left("OWED"), debts };
+  const billsDue = unpaid.filter((b) => b.due && b.due <= month + "-31").sort((x, y) => x.due.localeCompare(y.due));
+  const bills = billsDue.reduce((sum, b) => sum + toCents(b.amount), 0);
+  const open = data.debts.filter((d) => !d.archived && leftCents(d) > 0);
+  const urgentBills = unpaid.filter((b) => b.due && daysUntil(b.due, today) <= DUE_SOON_DAYS).length; // overdue ones count too
+  const urgentDebts = open.filter((d) => d.due && daysUntil(d.due, today) <= DUE_SOON_DAYS).length;
+  const debts = (type) => open.filter((d) => d.type === type && (!d.due || d.due <= month + "-31"));
+  const left = (type) => debts(type).reduce((sum, d) => sum + leftCents(d), 0);
+  const allOwe = open.filter((d) => d.type === "OWE").reduce((sum, d) => sum + leftCents(d), 0);
+  return { today, month, live, savings, allowance, bills, billsDue, urgentBills, urgentDebts, owe: left("OWE"), owed: left("OWED"), allOwe, debts };
 }
 
 function renderOverview() {
@@ -2386,7 +2392,7 @@ function renderOverview() {
   const net = f.savings + f.allowance - f.bills - f.owe + f.owed;
   $("ovNet").textContent = signed(net);
   $("ovNet").className = net < 0 ? "negative" : "";
-  const parts = [["Savings", f.savings], ["Allowance", f.allowance], ["Bills still to pay", -f.bills], ["You owe", -f.owe], ["Owed to you", f.owed]];
+  const parts = [["Savings", f.savings], ["Allowance Bank", f.allowance], ["Bills Due This Month", -f.bills], ["You Owe This Month", -f.owe], ["Owed to You This Month", f.owed]];
   $("ovParts").replaceChildren(...parts.map(([name, cents]) => {
     const li = make("li");
     li.append(make("span", "", name), make("b", cents < 0 ? "money-out" : "money-in", signed(cents)));
@@ -2395,7 +2401,9 @@ function renderOverview() {
 
   // The last six months, oldest first
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(f.today.slice(0, 7), i - 5));
-  const short = (ym) => monthDate(ym).toLocaleDateString("en-US", { month: "short" });
+  const short = (ym) => monthDate(ym).toLocaleDateString("en-US", { month: "short" }) + (ym.endsWith("-01") ? " '" + ym.slice(2, 4) : ""); // January shows the new year
+  const monthYear = (ym) => monthDate(ym).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+  $("chRange1").textContent = $("chRange2").textContent = monthYear(months[0]) + " to " + monthYear(months[5]);
   const inOf = (ym, type) => f.live.filter((e) => e.type === type && e.date.startsWith(ym)).reduce((sum, e) => sum + toCents(e.amount), 0);
   const balances = months.map((ym) => f.live.filter((e) => e.date.slice(0, 7) <= ym)
     .reduce((sum, e) => sum + toCents(e.amount) * (e.type === "IN" ? 1 : -1), 0));
@@ -2404,7 +2412,7 @@ function renderOverview() {
 
   const month = f.today.slice(0, 7);
   const budget = data.budgets.find((b) => b.month === month);
-  $("chBudgetTitle").textContent = "Budget, " + monthName(month);
+  $("chRange3").textContent = $("chRange4").textContent = $("chRange5").textContent = $("chRange6").textContent = monthName(month);
   if (!budget) $("chBudget").replaceChildren(make("p", "muted", "No budget for this month yet."));
   else {
     const rows = budget.categories.map((c) => ({ name: c.name, limit: toCents(c.limit),
@@ -2412,6 +2420,10 @@ function renderOverview() {
     const { budgeted, spent } = budgetFigures(budget);
     $("chBudget").replaceChildren(...rows.map((r) => meter(r.name, r.spent, r.limit, signed(r.spent) + " of " + signed(r.limit))),
       make("p", "muted", "Altogether " + signed(spent) + " of " + signed(budgeted) + (spent > budgeted ? ", over budget." : ".")));
+    if (budget.allowanceLinked) { // the allowance counts in this month's budget, so it gets its own bar
+      const bank = allowanceFlow(month);
+      $("chBudget").prepend(meter("Allowance", bank.spent, bank.available, signed(bank.spent) + " of " + signed(bank.available)));
+    }
     if (!rows.length) $("chBudget").prepend(make("p", "muted", "This budget has no categories."));
   }
 
@@ -2419,20 +2431,37 @@ function renderOverview() {
     const list = f.debts(type);
     const total = list.reduce((sum, d) => sum + toCents(d.amount), 0);
     const paid = list.reduce((sum, d) => sum + Math.min(paidCents(d), toCents(d.amount)), 0);
-    return meter(label, paid, total, total ? signed(total - paid) + " left of " + signed(total) : "No debts", false);
+    return meter(label, paid, total, total ? signed(total - paid) + " left of " + signed(total) : "Nothing this month", false);
   };
   $("chDebt").replaceChildren(debtBar("You owe", "OWE"), debtBar("Owed to you", "OWED"));
-  $("chDebt").append(make("p", "muted", "The bar shows how much has been paid back."));
+  $("chDebt").append(make("p", "muted", "Debts due this month or with no due date. The bar shows how much has been paid back."));
 
-  // Sidebar: a number under each name, and a dot on Bills when something is due soon or late
+  const flow = allowanceFlow(month); // like the budget: what was carried in plus what came this month, against what was spent this month
+  const received = moveTotal(data.allowance.filter((p) => !p.archived).flatMap((p) => p.transactions).filter((m) => !m.transfer && m.date.startsWith(month)), "IN");
+  const bankLine = make("p", "big");
+  bankLine.append(document.createTextNode("Bank: "), make("b", f.allowance < 0 ? "money-out" : "money-in", signed(f.allowance)));
+  $("chAllow").replaceChildren(bankLine, meter("Spent", flow.spent, flow.available, signed(flow.spent) + " of " + signed(flow.available) + " available"),
+    make("p", "muted", "Available is " + signed(flow.available - received) + " carried over plus " + signed(received) + " received this month."));
+  const shown = f.billsDue.slice(0, 6);
+  $("chBills").replaceChildren(...shown.map((b) => {
+    const li = make("li");
+    const late = b.due < f.today;
+    li.append(make("span", "", b.name + " · " + showDate(b.due) + (late ? " (overdue)" : "")), make("b", late ? "money-out" : "", signed(toCents(b.amount))));
+    return li;
+  }));
+  if (f.billsDue.length > shown.length) $("chBills").append(make("li", "muted", "and " + (f.billsDue.length - shown.length) + " more"));
+  if (!shown.length) $("chBills").append(make("li", "muted", "Nothing due this month."));
+
+  // Sidebar: a number under each name, and a red ! on Bills and Debt when something is due soon or late
   const budgetNow = budget ? budgetFigures(budget) : null;
   const nav = {
     overview: signed(net), savings: signed(f.savings), allowance: signed(f.allowance),
     budget: budgetNow ? (budgetNow.spent > budgetNow.budgeted ? "Over by " + signed(budgetNow.spent - budgetNow.budgeted) : signed(budgetNow.budgeted - budgetNow.spent) + " left") : "No budget",
-    bills: f.urgent ? f.urgent + " due soon" : "All clear", debt: "Owe " + signed(f.owe),
+    bills: f.urgentBills ? f.urgentBills + " due soon" : "All clear", debt: f.urgentDebts ? f.urgentDebts + " due soon" : "Owe " + signed(f.allOwe),
   };
   for (const [key, text] of Object.entries(nav)) $("nav-" + key).textContent = text;
-  $("navBillsDot").hidden = !f.urgent;
+  $("navBillsDot").hidden = !f.urgentBills;
+  $("navDebtDot").hidden = !f.urgentDebts;
   showSidebar(); // refreshes the tooltips used when the sidebar is collapsed
 }
 
