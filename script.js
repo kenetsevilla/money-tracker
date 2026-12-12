@@ -1558,8 +1558,10 @@ function periodBox(p, expanded = false) {
   const received = moveTotal(p.transactions, "IN");
   const spent = moveTotal(p.transactions, "OUT");
   const daysOver = Math.round((Date.parse(todayText()) - Date.parse(p.end)) / 86400000);
-  // An ended period fades back (a little if money is left to transfer); it brightens on hover. Not in View, and not in the archive.
-  const fades = daysOver > 0 && !expanded && !p.archived ? (received - spent > 0 ? " faded left-over" : " faded") : "";
+  // An ended period fades back (a little if money is left to transfer); it brightens on hover. Not in View.
+  // An archived period with nothing left fades too, even if its dates have not passed yet.
+  const done = daysOver > 0 || (p.archived && received - spent <= 0);
+  const fades = done && !expanded ? (received - spent > 0 ? " faded left-over" : " faded") : "";
   const box = make("article", "card period" + (expanded ? " expanded" : "") + fades);
   // Only an indicator, sitting on the top border: an ended period can still be changed
   if (daysOver > 0) {
