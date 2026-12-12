@@ -304,6 +304,7 @@ tr.overdue td:first-child { color: var(--red); font-weight: 700; }
 .period-totals span + span { border-left: 1px solid var(--line); }
 .period-left.active { color: var(--green); }
 .period-left.negative { color: var(--red); }
+.period-left.inactive { color: var(--muted); }
 /* The shine sweeps across now and then */
 .period-actions button.transfer { color: var(--green); border-color: var(--green); }
 .ended { overflow: hidden; }

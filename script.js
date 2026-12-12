@@ -1543,6 +1543,9 @@ let editingPeriod = null;
 let movePeriod = null; // the period receiving or spending
 let editingMove = null; // position of the record being edited
 
+// A period counts as active while it is running, or after its end while money is still left in it (to transfer).
+// Once the end has passed and the balance is gone (spent or transferred), or when it is archived, it is inactive.
+const isActive = (p) => !p.archived && (todayText() <= p.end || moveTotal(p.transactions, "IN") - moveTotal(p.transactions, "OUT") > 0);
 const moveTotal = (moves, type) => moves.filter((m) => m.type === type).reduce((sum, m) => sum + toCents(m.amount), 0);
 const periodName = (p) => showDate(p.start) + " – " + showDate(p.end);
 
@@ -1571,8 +1574,9 @@ function periodBox(p, expanded = false) {
   if (p.note) box.append(make("small", "muted", p.note));
   const left = received - spent;
   const head = make("div", "period-head"); // an active period says so; an ended one shows what is left
-  head.append(make("strong", "period-left" + (daysOver > 0 ? (left < 0 ? " negative" : "") : " active"), daysOver > 0 ? signed(left) : "Active"));
-  if (daysOver > 0) head.append(make("span", "muted", "remaining"));
+  const inactive = daysOver > 0 && left === 0; // ended with nothing left (spent or transferred away)
+  head.append(make("strong", "period-left" + (daysOver > 0 ? (left < 0 ? " negative" : inactive ? " inactive" : "") : " active"), daysOver > 0 ? (inactive ? "Inactive" : signed(left)) : "Active"));
+  if (daysOver > 0 && !inactive) head.append(make("span", "muted", "remaining"));
   else if (left > 0 && p.start <= todayText()) { // what can be spent each day for the rest of the period, today included
     const days = Math.round((Date.parse(p.end) - Date.parse(todayText())) / 86400000) + 1;
     head.append(make("span", "muted", moneyText(Math.floor(left / days) / 100) + " per day · " + days + (days === 1 ? " day" : " days") + " left"));
@@ -1666,8 +1670,8 @@ function renderAllowance() {
   $("allowOut").textContent = moneyText(moveTotal(real, "OUT") / 100);
   const bank = moveTotal(moves, "IN") - moveTotal(moves, "OUT");
   $("allowLeft").textContent = moneyText(bank / 100);
-  const periods = data.allowance.filter((p) => !p.archived).length;
-  cardNote("allowLeft", bank < 0 ? "red" : "green", periods ? "Across " + count(periods, "period") : "No periods yet");
+  const periods = data.allowance.filter(isActive).length;
+  cardNote("allowLeft", bank < 0 ? "red" : "green", periods ? "Across " + count(periods, "active period") : data.allowance.some((p) => !p.archived) ? "No active periods" : "No periods yet");
   cardNote("allowIn", "green", count(real.filter((m) => m.type === "IN").length, "record") + " received");
   cardNote("allowOut", "red", count(real.filter((m) => m.type === "OUT").length, "record") + " spent");
   listHeader(data.allowance, allowArchived, "allowTitle", "Allowance", "allowToggle", "addAllowBtn");
@@ -1945,7 +1949,7 @@ function renderBudget() {
   $("linkAllowanceBtn").title = hasAllowance() ? "" : "Create an allowance period first";
   if (linked) {
     // the note on the allowance container(s) running during this month
-    const notes = data.allowance.filter((p) => !p.archived && p.note && p.start <= month + "-31" && p.end >= month + "-01").map((p) => p.note);
+    const notes = data.allowance.filter((p) => isActive(p) && p.note && p.start <= month + "-31" && p.end >= month + "-01").map((p) => p.note);
     line("Allowance", bank.spent, bank.available, [actionButton("Unlink", "small delete", () => ask("Unlink allowance?",
       "The allowance will no longer count in this month's budget. Its records stay in the Allowance panel.", "Unlink", true,
       (d) => { delete monthBudget(d, month).allowanceLinked; }))], notes.join(", "));
