@@ -21,6 +21,16 @@ Money Tracker is built with plain HTML, CSS and JavaScript and a tiny Python ser
 
 ## Features
 
+### Overview
+
+- Your net position: savings plus allowance, minus bills still to pay and what you owe, plus what you are owed.
+- Charts for the last six months of savings balance, deposits against withdrawals, this month's budget by category, and how much of your debts has been paid back.
+
+### Sidebar
+
+- Each panel shows a live number under its name. Bills gets a red dot when something is due within a week or overdue.
+- Settings is at the bottom. **Collapse** shrinks the sidebar to icons, and the choice is remembered in `preferences.json`.
+
 ### Savings
 
 - Record deposits and withdrawals with a date, place and note.
@@ -53,7 +63,7 @@ Money Tracker is built with plain HTML, CSS and JavaScript and a tiny Python ser
 - Overdue, due-this-month, paid-this-month and total amounts are shown on cards.
 - A red **!** marks a bill that is overdue or due within a week. Hover it to see when it is due.
 - Paying a bill records the date, amount and how it was paid, and moves a repeating bill to its next due date. **View all** opens the full payment history with search and filters.
-- Optionally take the payment from Savings (ticked by default), which creates the matching withdrawal. "Paid via" (cash, card, etc.) is separate.
+- Optionally take the payment from Savings (ticked by default), which creates the matching withdrawal. Each payment also records what it was "Deducted from" (Savings or anything you type) and the "Payment method" (cash, card, etc.).
 - Undo the latest payment, which also reverses the Savings withdrawal.
 
 ### Debt

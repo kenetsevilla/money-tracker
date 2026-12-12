@@ -454,6 +454,7 @@ function render() {
   renderAllowance();
   renderBudget();
   renderBills();
+  renderOverview();
   $("balance").textContent = moneyText(balance);
   $("totalIn").textContent = moneyText(totalOf("IN"));
   $("totalOut").textContent = moneyText(totalOf("OUT"));
@@ -846,11 +847,13 @@ $("currency").onchange = () => {
 
 // Display choices are kept in preferences.json next to server.py, so every browser and address sees them.
 // Browser storage only keeps a copy, so the page does not flash before the file arrives.
+let slim = false; // sidebar shows icons only
+try { slim = localStorage.getItem("slim") === "1"; } catch {}
 let preferencesTimer = 0;
 function savePreferences() {
   clearTimeout(preferencesTimer); // the colour picker sends many changes while it is dragged
   preferencesTimer = setTimeout(() => {
-    fetch("api/preferences", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dateFormat, currency, theme: themeId, accent }) }).catch(() => {});
+    fetch("api/preferences", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dateFormat, currency, theme: themeId, accent, slim }) }).catch(() => {});
   }, 300);
 }
 async function loadPreferences() {
@@ -861,7 +864,9 @@ async function loadPreferences() {
   if (CURRENCIES.includes(saved.currency)) setCurrency(saved.currency);
   if (typeof saved.theme === "string") themeId = saved.theme;
   accent = HEX.test(saved.accent || "") ? saved.accent : "";
+  if (typeof saved.slim === "boolean") slim = saved.slim;
   try {
+    localStorage.setItem("slim", slim ? "1" : "0");
     localStorage.setItem("dateFormat", dateFormat);
     localStorage.setItem("currency", currency);
     localStorage.setItem("theme", themeId);
@@ -869,6 +874,7 @@ async function loadPreferences() {
   } catch {}
   $("dateFormat").value = dateFormat;
   $("currency").value = currency;
+  showSidebar();
   if (!$("app").hidden) render(); // only once a database is showing
 }
 
@@ -1232,11 +1238,11 @@ styleSelect($("currency"), "Currency");
 styleSelect($("dateFormat"), "Date display");
 
 // ---- Sidebar ----
-const VIEWS = { savings: "Savings Tracker", allowance: "Allowance Tracker", budget: "Budget Tracker", bills: "Bills Tracker", debt: "Debt Tracker" };
+const VIEWS = { overview: "Overview", savings: "Savings Tracker", allowance: "Allowance Tracker", budget: "Budget Tracker", bills: "Bills Tracker", debt: "Debt Tracker" };
 let currentView = null;
 
 function showView(name) {
-  if (!Object.hasOwn(VIEWS, name)) name = "savings";
+  if (!Object.hasOwn(VIEWS, name)) name = "overview";
   if (name !== currentView) { // leaving a panel brings it back to its main list, not its archive
     showArchived = debtArchived = allowArchived = expenseArchived = billsArchived = false;
     archiveMonth = "";
@@ -1245,12 +1251,30 @@ function showView(name) {
   currentView = name;
   for (const key of Object.keys(VIEWS)) $("view-" + key).hidden = key !== name;
   $("viewTitle").textContent = VIEWS[name];
-  document.querySelectorAll(".sidebar button").forEach((b) =>
+  document.querySelectorAll(".sidebar button[data-view]").forEach((b) =>
     b.toggleAttribute("aria-current", b.dataset.view === name));
   history.replaceState(null, "", "#" + name); // stays on this page after a reload
   sizePeriods();
 }
-document.querySelectorAll(".sidebar button").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
+document.querySelectorAll(".sidebar button[data-view]").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
+
+// The sidebar can shrink to icons only; the choice is kept with the other preferences
+function showSidebar() {
+  document.querySelector(".layout").classList.toggle("slim", slim);
+  $("slimBtn").setAttribute("aria-pressed", String(slim));
+  $("slimBtn").setAttribute("aria-label", slim ? "Expand the sidebar" : "Collapse the sidebar");
+  document.querySelectorAll(".sidebar button").forEach((b) => {
+    if (slim) b.title = [...b.querySelectorAll(".nav-text > *")].map((s) => s.textContent).filter(Boolean).join(" — ");
+    else b.removeAttribute("title");
+  });
+}
+$("slimBtn").onclick = () => {
+  slim = !slim;
+  try { localStorage.setItem("slim", slim ? "1" : "0"); } catch {}
+  savePreferences();
+  showSidebar();
+};
+showSidebar();
 
 // ---- Shared list helpers ----
 // Change or remove one item, found by its exact content
@@ -1855,6 +1879,15 @@ function allowanceFlow(month) {
   };
 }
 
+// What a month's budget adds up to, with the allowance counted when it is linked
+function budgetFigures(budget) {
+  const bank = budget.allowanceLinked ? allowanceFlow(budget.month) : { available: 0, spent: 0 };
+  return {
+    budgeted: budget.categories.reduce((sum, c) => sum + toCents(c.limit), 0) + bank.available,
+    spent: budget.expenses.filter((e) => !e.archived).reduce((sum, e) => sum + toCents(e.amount), 0) + bank.spent,
+  };
+}
+
 function renderBudget() {
   const budget = data.budgets.find((b) => b.month === budgetMonth);
   $("budgetMonth").textContent = monthName(budgetMonth);
@@ -1871,8 +1904,7 @@ function renderBudget() {
   // The allowance is its own category, but only in months where it was linked
   const linked = Boolean(budget.allowanceLinked);
   const bank = linked ? allowanceFlow(month) : { available: 0, spent: 0 };
-  const budgeted = budget.categories.reduce((sum, c) => sum + toCents(c.limit), 0) + bank.available;
-  const spent = counted.reduce((sum, e) => sum + toCents(e.amount), 0) + bank.spent;
+  const { budgeted, spent } = budgetFigures(budget);
   $("budgetTotal").textContent = moneyText(budgeted / 100);
   $("budgetSpent").textContent = moneyText(spent / 100);
   $("budgetLeft").textContent = signed(budgeted - spent);
@@ -2219,9 +2251,9 @@ function billPaidRow(tbody, { b, p, latest }) {
 }
 
 $("billPaidAllBtn").onclick = () => openAll({
-  title: "Paid", columns: ["Date paid", "Bill", "Amount paid", "Paid via", "Paid with", "Note", ""],
+  title: "Paid", columns: ["Date paid", "Bill", "Amount paid", "Deducted from", "Payment method", "Note", ""],
   items: paidBills,
-  date: ({ p }) => p.date, amount: ({ p }) => Number(p.amount), place: ({ p }) => p.via || "—", placeLabel: "Paid via",
+  date: ({ p }) => p.date, amount: ({ p }) => Number(p.amount), place: ({ p }) => p.via || "—", placeLabel: "Deducted from",
   text: ({ b, p }) => [p.date, b.name, p.amount, p.via, p.method, p.note].join(" "),
   build: billPaidRow,
 });
@@ -2328,6 +2360,128 @@ styleSelect($("fType"), "Type");
 styleSelect($("fPlace"), "Where");
 styleSelect($("allowType"), "Type");
 showView(location.hash.slice(1));
+
+// ---- Overview and sidebar numbers ----
+function figures() {
+  const today = todayText();
+  const live = data.entries.filter((e) => !e.archived);
+  const savings = live.reduce((sum, e) => sum + toCents(e.amount) * (e.type === "IN" ? 1 : -1), 0);
+  const moves = data.allowance.filter((p) => !p.archived).flatMap((p) => p.transactions);
+  const allowance = moveTotal(moves, "IN") - moveTotal(moves, "OUT");
+  const unpaid = data.bills.filter((b) => !b.archived && !b.paid);
+  const bills = unpaid.reduce((sum, b) => sum + toCents(b.amount), 0);
+  const urgent = unpaid.filter((b) => b.due && daysUntil(b.due, today) <= DUE_SOON_DAYS).length; // overdue ones count too
+  const debts = (type) => data.debts.filter((d) => !d.archived && d.type === type);
+  const left = (type) => debts(type).reduce((sum, d) => sum + Math.max(0, leftCents(d)), 0);
+  return { today, live, savings, allowance, bills, urgent, owe: left("OWE"), owed: left("OWED"), debts };
+}
+
+function renderOverview() {
+  const f = figures();
+  const net = f.savings + f.allowance - f.bills - f.owe + f.owed;
+  $("ovNet").textContent = signed(net);
+  $("ovNet").className = net < 0 ? "negative" : "";
+  const parts = [["Savings", f.savings], ["Allowance", f.allowance], ["Bills still to pay", -f.bills], ["You owe", -f.owe], ["Owed to you", f.owed]];
+  $("ovParts").replaceChildren(...parts.map(([name, cents]) => {
+    const li = make("li");
+    li.append(make("span", "", name), make("b", cents < 0 ? "money-out" : "money-in", signed(cents)));
+    return li;
+  }));
+
+  // The last six months, oldest first
+  const months = Array.from({ length: 6 }, (_, i) => shiftMonth(f.today.slice(0, 7), i - 5));
+  const short = (ym) => monthDate(ym).toLocaleDateString("en-US", { month: "short" });
+  const inOf = (ym, type) => f.live.filter((e) => e.type === type && e.date.startsWith(ym)).reduce((sum, e) => sum + toCents(e.amount), 0);
+  const balances = months.map((ym) => f.live.filter((e) => e.date.slice(0, 7) <= ym)
+    .reduce((sum, e) => sum + toCents(e.amount) * (e.type === "IN" ? 1 : -1), 0));
+  drawLine($("chBalance"), months.map(short), balances);
+  drawBars($("chFlow"), months.map(short), months.map((ym) => inOf(ym, "IN")), months.map((ym) => inOf(ym, "OUT")));
+
+  const month = f.today.slice(0, 7);
+  const budget = data.budgets.find((b) => b.month === month);
+  $("chBudgetTitle").textContent = "Budget, " + monthName(month);
+  if (!budget) $("chBudget").replaceChildren(make("p", "muted", "No budget for this month yet."));
+  else {
+    const rows = budget.categories.map((c) => ({ name: c.name, limit: toCents(c.limit),
+      spent: budget.expenses.filter((e) => !e.archived && e.category === c.name).reduce((sum, e) => sum + toCents(e.amount), 0) }));
+    const { budgeted, spent } = budgetFigures(budget);
+    $("chBudget").replaceChildren(...rows.map((r) => meter(r.name, r.spent, r.limit, signed(r.spent) + " of " + signed(r.limit))),
+      make("p", "muted", "Altogether " + signed(spent) + " of " + signed(budgeted) + (spent > budgeted ? ", over budget." : ".")));
+    if (!rows.length) $("chBudget").prepend(make("p", "muted", "This budget has no categories."));
+  }
+
+  const debtBar = (label, type) => {
+    const list = f.debts(type);
+    const total = list.reduce((sum, d) => sum + toCents(d.amount), 0);
+    const paid = list.reduce((sum, d) => sum + Math.min(paidCents(d), toCents(d.amount)), 0);
+    return meter(label, paid, total, total ? signed(total - paid) + " left of " + signed(total) : "No debts", false);
+  };
+  $("chDebt").replaceChildren(debtBar("You owe", "OWE"), debtBar("Owed to you", "OWED"));
+  $("chDebt").append(make("p", "muted", "The bar shows how much has been paid back."));
+
+  // Sidebar: a number under each name, and a dot on Bills when something is due soon or late
+  const budgetNow = budget ? budgetFigures(budget) : null;
+  const nav = {
+    overview: signed(net), savings: signed(f.savings), allowance: signed(f.allowance),
+    budget: budgetNow ? (budgetNow.spent > budgetNow.budgeted ? "Over by " + signed(budgetNow.spent - budgetNow.budgeted) : signed(budgetNow.budgeted - budgetNow.spent) + " left") : "No budget",
+    bills: f.urgent ? f.urgent + " due soon" : "All clear", debt: "Owe " + signed(f.owe),
+  };
+  for (const [key, text] of Object.entries(nav)) $("nav-" + key).textContent = text;
+  $("navBillsDot").hidden = !f.urgent;
+  showSidebar(); // refreshes the tooltips used when the sidebar is collapsed
+}
+
+// One horizontal bar: how much of a limit is used
+function meter(name, value, limit, text, warn = true) {
+  const box = make("div", "meter");
+  const head = make("div", "meter-head");
+  head.append(make("span", "", name), make("small", "muted", text));
+  const track = make("div", "track");
+  const fill = make("div", "fill" + (warn && value > limit ? " over" : ""));
+  fill.style.width = (limit > 0 ? Math.min(100, (value / limit) * 100) : value > 0 ? 100 : 0) + "%";
+  track.append(fill);
+  box.append(head, track);
+  return box;
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+function svgEl(tag, attrs = {}, text = "") {
+  const el = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  if (text) el.textContent = text;
+  return el;
+}
+// Shared frame: a 480x200 drawing with the zero line and month names underneath
+function chartFrame(box, labels, low, high) {
+  const svg = svgEl("svg", { viewBox: "0 0 480 200", role: "img", class: "chart" });
+  const x = (i) => 30 + (i + 0.5) * (430 / labels.length);
+  const y = (v) => 170 - ((v - low) / ((high - low) || 1)) * 150;
+  svg.append(svgEl("line", { x1: 20, x2: 470, y1: y(0), y2: y(0), class: "axis" }));
+  labels.forEach((name, i) => svg.append(svgEl("text", { x: x(i), y: 192, class: "tick", "text-anchor": "middle" }, name)));
+  box.replaceChildren(svg);
+  return { svg, x, y };
+}
+function drawLine(box, labels, values) {
+  const { svg, x, y } = chartFrame(box, labels, Math.min(0, ...values), Math.max(0, ...values));
+  const path = values.map((v, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join(" ");
+  svg.append(svgEl("path", { d: path, class: "line" }));
+  values.forEach((v, i) => {
+    const dot = svgEl("circle", { cx: x(i), cy: y(v), r: 4.5, class: "dot" });
+    dot.append(svgEl("title", {}, labels[i] + ": " + signed(v)));
+    svg.append(dot);
+  });
+  const last = values.length - 1;
+  svg.append(svgEl("text", { x: x(last), y: y(values[last]) - 10, class: "value", "text-anchor": "end" }, signed(values[last])));
+}
+function drawBars(box, labels, ins, outs) {
+  const { svg, x, y } = chartFrame(box, labels, 0, Math.max(...ins, ...outs));
+  const width = Math.min(22, 200 / labels.length);
+  [[ins, "in", -width], [outs, "out", 0]].forEach(([values, kind, shift]) => values.forEach((v, i) => {
+    const bar = svgEl("rect", { x: x(i) + shift, y: Math.min(y(v), y(0) - 1), width, height: Math.max(1, y(0) - y(v)), rx: 3, class: "bar " + kind });
+    bar.append(svgEl("title", {}, labels[i] + " " + (kind === "in" ? "deposits" : "withdrawals") + ": " + signed(v)));
+    svg.append(bar);
+  }));
+}
 
 // A page left open past midnight must not keep yesterday's "today" (Active and ended labels, transfers)
 let shownDay = todayText();
