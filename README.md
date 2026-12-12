@@ -66,7 +66,7 @@ Money Tracker is built with plain HTML, CSS and JavaScript and a tiny Python ser
 
 ### Settings
 
-- Choose a colour **theme** and an **accent** colour, and how dates are shown. Your choices are remembered in your browser.
+- Choose a colour **theme** and an **accent** colour, and how dates are shown. Your choices are saved in `preferences.json` next to `server.py`, so every browser sees them.
 
 ---
 

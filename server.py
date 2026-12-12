@@ -7,6 +7,7 @@ FOLDER = os.path.dirname(os.path.abspath(__file__))
 PORT = 80
 PAGES = {"index.html": "text/html", "style.css": "text/css", "script.js": "text/javascript"}
 DB_NAME = re.compile(r"^[A-Za-z0-9_\- ]{1,60}\.json$")
+PREFS = "preferences.json"  # display choices (theme, accent, date format), kept here so any browser sees them
 THEMES = os.path.join(FOLDER, "themes")  # one .json file per colour theme
 THEME_NAME = re.compile(r"^[A-Za-z0-9_\-]{1,40}\.json$")
 
@@ -31,15 +32,21 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403)
         name = unquote(self.path.split("?")[0]).lstrip("/") or "index.html"
         if name == "api/databases":
-            names = sorted((n for n in os.listdir(FOLDER) if DB_NAME.match(n)), key=str.lower)
+            names = sorted((n for n in os.listdir(FOLDER) if DB_NAME.match(n) and n != PREFS), key=str.lower)
             return self.reply(200, json.dumps(names).encode())
+        if name == "api/preferences":
+            try:
+                with open(os.path.join(FOLDER, PREFS), "rb") as f:
+                    return self.reply(200, f.read())
+            except FileNotFoundError:
+                return self.reply(200, b"{}")
         if name == "api/themes":
             try:
                 names = sorted(n for n in os.listdir(THEMES) if THEME_NAME.match(n))
             except FileNotFoundError:
                 names = []
             return self.reply(200, json.dumps(names).encode())
-        if name in PAGES or DB_NAME.match(name):
+        if name in PAGES or (DB_NAME.match(name) and name != PREFS):
             path = os.path.join(FOLDER, name)
         elif name.startswith("themes/") and THEME_NAME.match(name[len("themes/"):]):
             path = os.path.join(THEMES, name[len("themes/"):])
@@ -56,7 +63,9 @@ class Handler(BaseHTTPRequestHandler):
         # The content type check stops other websites from writing here
         if not self.local() or self.headers.get("Content-Type") != "application/json":
             return self.reply(403)
-        if not DB_NAME.match(name):
+        if name == "api/preferences":
+            name = PREFS
+        elif not DB_NAME.match(name) or name == PREFS:
             return self.reply(400)
         path = os.path.join(FOLDER, name)
         if self.headers.get("If-None-Match") == "*" and os.path.exists(path):

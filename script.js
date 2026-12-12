@@ -812,8 +812,34 @@ $("dateFormat").value = dateFormat;
 $("dateFormat").onchange = () => {
   dateFormat = $("dateFormat").value;
   try { localStorage.setItem("dateFormat", dateFormat); } catch {}
+  savePreferences();
   render();
 };
+
+// Display choices are kept in preferences.json next to server.py, so every browser and address sees them.
+// Browser storage only keeps a copy, so the page does not flash before the file arrives.
+let preferencesTimer = 0;
+function savePreferences() {
+  clearTimeout(preferencesTimer); // the colour picker sends many changes while it is dragged
+  preferencesTimer = setTimeout(() => {
+    fetch("api/preferences", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dateFormat, theme: themeId, accent }) }).catch(() => {});
+  }, 300);
+}
+async function loadPreferences() {
+  const saved = await fetch("api/preferences", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!saved || typeof saved !== "object") return; // no server: browser storage is all there is
+  if (Object.keys(saved).length === 0) return savePreferences(); // first run with this file: keep what this browser had
+  if (Object.hasOwn(DATE_FORMATS, saved.dateFormat)) dateFormat = saved.dateFormat;
+  if (typeof saved.theme === "string") themeId = saved.theme;
+  accent = HEX.test(saved.accent || "") ? saved.accent : "";
+  try {
+    localStorage.setItem("dateFormat", dateFormat);
+    localStorage.setItem("theme", themeId);
+    accent ? localStorage.setItem("accent", accent) : localStorage.removeItem("accent");
+  } catch {}
+  $("dateFormat").value = dateFormat;
+  if (!$("app").hidden) render(); // only once a database is showing
+}
 
 async function loadThemes() {
   const files = await fetch("api/themes", { cache: "no-store" }).then((r) => (r.ok ? r.json() : [])).catch(() => []);
@@ -831,6 +857,7 @@ async function loadThemes() {
 $("theme").onchange = () => {
   themeId = $("theme").value;
   try { localStorage.setItem("theme", themeId); } catch {}
+  savePreferences();
   showTheme();
   drawAccents();
 };
@@ -839,6 +866,7 @@ $("theme").onchange = () => {
 function setAccent(pick) {
   accent = pick;
   try { pick ? localStorage.setItem("accent", pick) : localStorage.removeItem("accent"); } catch {}
+  savePreferences();
   showTheme();
   drawAccents();
 }
@@ -861,7 +889,7 @@ function drawAccents() {
 $("accentCustom").oninput = () => setAccent($("accentCustom").value);
 $("accentReset").onclick = () => setAccent("");
 drawAccents();
-loadThemes();
+loadPreferences().then(loadThemes); // the saved theme and accent are known before the theme files are applied
 
 $("gearBtn").onclick = () => $("settingsDialog").showModal();
 $("settingsClose").onclick = () => $("settingsDialog").close();
@@ -1516,7 +1544,7 @@ function periodBox(p, expanded = false) {
 
   const actions = make("div", "period-actions");
   const today = todayText();
-  const active = data.allowance.filter((x) => !x.archived && x.start <= today && today <= x.end);
+  const active = data.allowance.filter((x) => !x.archived && today <= x.end); // the ones that say "Active": running now or still to come
   if (daysOver > 0 && left > 0 && !p.archived) { // what is left moves on to an active period
     const move = actionButton("Transfer funds", "small transfer", () => {
       if (active.length > 1) return openTransfer(p, left, active);
@@ -1586,7 +1614,7 @@ function transferFunds(fromKey, toKey) {
     const added = Date.now();
     const transfer = newLink();
     from.transactions.push({ date: from.end, type: "OUT", amount, what: "Transferred funds", note: "to " + periodName(to), added, transfer });
-    to.transactions.push({ date: today, type: "IN", amount, what: "Transferred funds", note: "from " + periodName(from), added, transfer });
+    to.transactions.push({ date: today < to.start ? to.start : today, type: "IN", amount, what: "Transferred funds", note: "from " + periodName(from), added, transfer });
   };
 }
 
@@ -2228,5 +2256,13 @@ styleSelect($("fType"), "Type");
 styleSelect($("fPlace"), "Where");
 styleSelect($("allowType"), "Type");
 showView(location.hash.slice(1));
+
+// A page left open past midnight must not keep yesterday's "today" (Active and ended labels, transfers)
+let shownDay = todayText();
+setInterval(() => {
+  if (todayText() === shownDay) return;
+  shownDay = todayText();
+  if (!$("app").hidden) render();
+}, 60000);
 
 autoLoad();
