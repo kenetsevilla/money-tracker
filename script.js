@@ -277,7 +277,11 @@ function putDatabase(name, db, extra) {
 
 // Apply a change, then save it to the database file
 // ---- A new item is announced: a dark bar sweeps over its row, a message slides in, and the bar sweeps away ----
-const rowText = (el) => el.textContent.replace(/\s+/g, " ").trim();
+const rowText = (el) => { // buttons are left out: an old row losing its Undo button is not a new row
+  const copy = el.cloneNode(true);
+  copy.querySelectorAll("button").forEach((b) => b.remove());
+  return copy.textContent.replace(/\s+/g, " ").trim();
+};
 function snapshot(selector) { // how many of each row are on screen now
   const seen = new Map();
   document.querySelectorAll(selector).forEach((el) => seen.set(rowText(el), (seen.get(rowText(el)) || 0) + 1));
@@ -2192,7 +2196,7 @@ function billPaidRow(tbody, { b, p, latest }) {
   const { row, cell } = addRow(tbody, [showDate(p.date), b.name, moneyText(Number(p.amount)), p.via || "—", p.method || "—", p.note || ""]);
   row.cells[2].className = "debt-amount";
   wrapText(row.cells[1], "name-cell");
-  wrapText(row.cells[4], "note-cell");
+  wrapText(row.cells[5], "note-cell");
   if (!latest) return;
   cell.append(actionButton("Undo", "small delete", () => ask("Undo payment?",
     "The payment of " + moneyText(Number(p.amount)) + " for " + b.name + " will be removed" +
