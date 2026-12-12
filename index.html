@@ -105,7 +105,10 @@
           </table>
         </section>
         <section id="paidSection" class="card table-wrap">
-          <div class="card-head"><h2>Fully paid</h2></div>
+          <div class="card-head">
+            <h2>Fully paid</h2>
+            <button id="paidAllBtn" class="toggle" type="button" aria-haspopup="dialog" hidden>View all</button>
+          </div>
           <table>
             <thead><tr><th>Date borrowed</th><th>Type</th><th>Person</th><th>Amount</th><th>Note</th><th></th></tr></thead>
             <tbody id="paidRows"></tbody>
@@ -191,7 +194,10 @@
           </table>
         </section>
         <section id="billHistory" class="card table-wrap">
-          <div class="card-head"><h2>Paid</h2></div>
+          <div class="card-head">
+            <h2>Paid</h2>
+            <button id="billPaidAllBtn" class="toggle" type="button" aria-haspopup="dialog" hidden>View all</button>
+          </div>
           <table>
             <thead><tr><th>Date paid</th><th>Bill</th><th>Amount paid</th><th>Paid via</th><th>Note</th><th></th></tr></thead>
             <tbody id="billPaidRows"></tbody>
@@ -241,6 +247,10 @@
         <input id="accentCustom" type="color" aria-label="Custom accent colour" title="Pick any colour">
         <button id="accentReset" class="toggle" type="button" hidden>Theme default</button>
       </div>
+    </div>
+    <div class="setting-group">
+      <label for="currency" class="setting">Currency</label>
+      <select id="currency"></select>
     </div>
     <div class="setting-group">
       <label for="dateFormat" class="setting">Date display</label>
@@ -391,11 +401,7 @@
       <input id="fSearch" type="search" placeholder="Search" aria-label="Search">
       <label>From<input id="fFrom" type="date"></label>
       <label>To<input id="fTo" type="date"></label>
-      <div id="fTypeBox"><select id="fType" aria-label="Type">
-        <option value="">All types</option>
-        <option value="IN">Deposit</option>
-        <option value="OUT">Withdraw</option>
-      </select></div>
+      <div id="fTypeBox"><select id="fType" aria-label="Type"></select></div>
       <input id="fMin" type="number" min="0" step="0.01" placeholder="Min amount" aria-label="Minimum amount">
       <input id="fMax" type="number" min="0" step="0.01" placeholder="Max amount" aria-label="Maximum amount">
       <div><select id="fPlace" aria-label="Where"></select></div>

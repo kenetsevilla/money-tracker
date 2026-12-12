@@ -52,7 +52,7 @@ Money Tracker is built with plain HTML, CSS and JavaScript and a tiny Python ser
 - Choose how a bill repeats: daily, weekly, monthly, yearly, once, or **seasonal** (no fixed due date).
 - Overdue, due-this-month, paid-this-month and total amounts are shown on cards.
 - A red **!** marks a bill that is overdue or due within a week. Hover it to see when it is due.
-- Paying a bill records the date, amount and how it was paid, and moves a repeating bill to its next due date.
+- Paying a bill records the date, amount and how it was paid, and moves a repeating bill to its next due date. **View all** opens the full payment history with search and filters.
 - Optionally take the payment from Savings, which creates the matching withdrawal.
 - Undo the latest payment, which also reverses the Savings withdrawal.
 
@@ -60,13 +60,14 @@ Money Tracker is built with plain HTML, CSS and JavaScript and a tiny Python ser
 
 - Track money you owe and money owed to you, with partial and full repayments.
 - Outstanding and fully paid debts are listed separately, with the most recently settled first.
+- The last few fully paid debts are listed, and **View all** opens the rest with search and filters.
 - A progress bar shows how much of each debt is repaid, and a red **!** marks one that is overdue or due within a week.
 - Optionally pay or receive through Savings, which creates the matching entry.
 - Archive finished debts.
 
 ### Settings
 
-- Choose a colour **theme** and an **accent** colour, and how dates are shown. Your choices are saved in `preferences.json` next to `server.py`, so every browser sees them.
+- Choose a colour **theme**, an **accent** colour, the **currency** and how dates are shown. Your choices are saved in `preferences.json` next to `server.py`, so every browser sees them.
 
 ---
 
@@ -143,7 +144,7 @@ Each database is one `.json` file in the project folder. You can keep several, f
 
 Files are checked when they are opened, and a file that does not match the expected format is refused instead of being half loaded. Saving writes a temporary file first, so a crash cannot leave a half-written database.
 
-All amounts are in pesos, and dates are `YYYY-MM-DD`. A trimmed example:
+Amounts are plain numbers and are shown in the currency chosen in Settings (pesos by default). Dates are `YYYY-MM-DD`. A trimmed example:
 
 ```json
 {

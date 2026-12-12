@@ -38,7 +38,16 @@ const canWrite = "showOpenFilePicker" in window;
 const jsonTypes = [{ description: "JSON file", accept: { "application/json": [".json"] } }];
 const toCents = (n) => Math.round(n * 100);
 const todayText = () => new Date().toLocaleDateString("en-CA"); // local date as YYYY-MM-DD
-const peso = (n) => "₱" + n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// The currency is a display setting. Amounts are stored as plain numbers and always shown with two decimals.
+const CURRENCIES = ["PHP", "USD", "EUR", "GBP", "JPY", "CNY", "KRW", "INR", "AUD", "CAD", "SGD", "HKD", "MYR", "THB", "IDR", "VND", "AED"];
+const currencyFormat = (code) => new Intl.NumberFormat("en-US", { style: "currency", currency: code, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+let currency = "PHP";
+let moneyFormat = currencyFormat(currency);
+function setCurrency(code) {
+  currency = code;
+  moneyFormat = currencyFormat(code);
+}
+const moneyText = (n) => moneyFormat.format(n);
 
 // ---- Date display (only changes how dates look; the file keeps YYYY-MM-DD) ----
 const MONTHS = ["January", "February", "March", "April", "May", "June",
@@ -129,6 +138,7 @@ let dateFormat = "iso";
 try {
   const saved = localStorage.getItem("dateFormat");
   if (Object.hasOwn(DATE_FORMATS, saved)) dateFormat = saved;
+  if (CURRENCIES.includes(localStorage.getItem("currency"))) setCurrency(localStorage.getItem("currency"));
 } catch {}
 
 function showDate(text, format = dateFormat) {
@@ -415,7 +425,7 @@ function renderPlaces(entries) {
   $("placeToggle").textContent = placesExpanded ? "Show less" : "Show all (" + places.length + ")";
   $("placeRows").replaceChildren();
   places.slice(0, placesExpanded ? places.length : PLACES_SHOWN).forEach((p) => {
-    const { row } = addRow("placeRows", [p.name, p.IN ? "+" + peso(p.IN / 100) : "—", p.OUT ? "−" + peso(p.OUT / 100) : "—"]);
+    const { row } = addRow("placeRows", [p.name, p.IN ? "+" + moneyText(p.IN / 100) : "—", p.OUT ? "−" + moneyText(p.OUT / 100) : "—"]);
     row.lastChild.remove(); // no buttons here
     wrapText(row.cells[0], "name-cell");
     row.cells[1].className = p.IN ? "money-in" : "muted-cell";
@@ -440,14 +450,14 @@ function render() {
   renderAllowance();
   renderBudget();
   renderBills();
-  $("balance").textContent = peso(balance);
-  $("totalIn").textContent = peso(totalOf("IN"));
-  $("totalOut").textContent = peso(totalOf("OUT"));
+  $("balance").textContent = moneyText(balance);
+  $("totalIn").textContent = moneyText(totalOf("IN"));
+  $("totalOut").textContent = moneyText(totalOf("OUT"));
   renderPlaces(live);
   $("progress").value = data.goal ? Math.max(0, Math.min(100, (balance / data.goal) * 100)) : 0;
   $("goalText").textContent = !data.goal ? "No goal set yet."
-    : balance >= data.goal ? "Goal of " + peso(data.goal) + " reached!"
-    : peso(data.goal - balance) + " left to reach " + peso(data.goal);
+    : balance >= data.goal ? "Goal of " + moneyText(data.goal) + " reached!"
+    : moneyText(data.goal - balance) + " left to reach " + moneyText(data.goal);
   $("goalReason").textContent = data.goalNote || "";
   $("goalReason").hidden = !data.goalNote;
 
@@ -472,12 +482,12 @@ function entryRow(tbody, e, archived) {
   const row = tbody.insertRow();
   row.className = e.type === "IN" ? "in" : "out";
   const kind = e.type === "IN" ? "Deposit" : "Withdraw";
-  [showDate(e.date), kind, (e.type === "IN" ? "+" : "−") + peso(e.amount), e.where, e.note]
+  [showDate(e.date), kind, (e.type === "IN" ? "+" : "−") + moneyText(e.amount), e.where, e.note]
     .forEach((value) => (row.insertCell().textContent = value));
 
   wrapText(row.cells[3], "name-cell");
   wrapText(row.cells[4], "note-cell");
-  const summary = kind + " of " + peso(e.amount) + " on " + showDate(e.date);
+  const summary = kind + " of " + moneyText(e.amount) + " on " + showDate(e.date);
   const key = JSON.stringify(e);
   // A withdrawal to the allowance is archived, restored or deleted together with its allowance record
   const edit = (apply) => (d) => changeItem("entries", key, (list, i) => {
@@ -521,7 +531,8 @@ function openAll(view) {
   allView = { ...view, page: 0, filters: noFilters() };
   $("allTitle").textContent = view.title;
   $("allHead").replaceChildren(...view.columns.map((name) => make("th", "", name)));
-  $("fTypeBox").hidden = !view.type; // only lists that have deposits and withdrawals
+  $("fTypeBox").hidden = !view.type; // only lists that have two kinds of record
+  $("fType").replaceChildren(new Option("All types", ""), ...(view.types || [["IN", "Deposit"], ["OUT", "Withdraw"]]).map(([value, name]) => new Option(name, value)));
   showFilters();
   $("allDialog").showModal();
   renderAll();
@@ -816,13 +827,26 @@ $("dateFormat").onchange = () => {
   render();
 };
 
+const currencyNames = new Intl.DisplayNames("en", { type: "currency" });
+$("currency").replaceChildren(...CURRENCIES.map((code) => {
+  const symbol = currencyFormat(code).formatToParts(0).find((part) => part.type === "currency").value;
+  return new Option(symbol + "  " + currencyNames.of(code), code);
+}));
+$("currency").value = currency;
+$("currency").onchange = () => {
+  setCurrency($("currency").value);
+  try { localStorage.setItem("currency", currency); } catch {}
+  savePreferences();
+  if (!$("app").hidden) render();
+};
+
 // Display choices are kept in preferences.json next to server.py, so every browser and address sees them.
 // Browser storage only keeps a copy, so the page does not flash before the file arrives.
 let preferencesTimer = 0;
 function savePreferences() {
   clearTimeout(preferencesTimer); // the colour picker sends many changes while it is dragged
   preferencesTimer = setTimeout(() => {
-    fetch("api/preferences", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dateFormat, theme: themeId, accent }) }).catch(() => {});
+    fetch("api/preferences", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dateFormat, currency, theme: themeId, accent }) }).catch(() => {});
   }, 300);
 }
 async function loadPreferences() {
@@ -830,14 +854,17 @@ async function loadPreferences() {
   if (!saved || typeof saved !== "object") return; // no server: browser storage is all there is
   if (Object.keys(saved).length === 0) return savePreferences(); // first run with this file: keep what this browser had
   if (Object.hasOwn(DATE_FORMATS, saved.dateFormat)) dateFormat = saved.dateFormat;
+  if (CURRENCIES.includes(saved.currency)) setCurrency(saved.currency);
   if (typeof saved.theme === "string") themeId = saved.theme;
   accent = HEX.test(saved.accent || "") ? saved.accent : "";
   try {
     localStorage.setItem("dateFormat", dateFormat);
+    localStorage.setItem("currency", currency);
     localStorage.setItem("theme", themeId);
     accent ? localStorage.setItem("accent", accent) : localStorage.removeItem("accent");
   } catch {}
   $("dateFormat").value = dateFormat;
+  $("currency").value = currency;
   if (!$("app").hidden) render(); // only once a database is showing
 }
 
@@ -1197,6 +1224,7 @@ function styleSelect(select, label) {
 
 styleSelect($("type"), "Type");
 styleSelect($("theme"), "Theme");
+styleSelect($("currency"), "Currency");
 styleSelect($("dateFormat"), "Date display");
 
 // ---- Sidebar ----
@@ -1299,15 +1327,15 @@ function listHeader(list, archived, titleId, title, toggleId, addId) {
 const paidCents = (debt) => debt.payments.reduce((sum, p) => sum + toCents(p.amount), 0);
 const leftCents = (debt) => toCents(debt.amount) - paidCents(debt);
 const debtSummary = (d) => (d.type === "OWE" ? "Your debt to " + d.person : d.person + "'s debt to you") +
-  " (" + peso(Number(d.amount)) + ")";
+  " (" + moneyText(Number(d.amount)) + ")";
 let editingDebt = null;
 let payingDebt = null;
 
 function renderDebts() {
   const total = (type) => data.debts.filter((d) => !d.archived && d.type === type)
     .reduce((sum, d) => sum + Math.max(0, leftCents(d)), 0) / 100;
-  $("totalOwe").textContent = peso(total("OWE"));
-  $("totalOwed").textContent = peso(total("OWED"));
+  $("totalOwe").textContent = moneyText(total("OWE"));
+  $("totalOwed").textContent = moneyText(total("OWED"));
   const open = (type) => data.debts.filter((d) => !d.archived && d.type === type && leftCents(d) > 0);
   const note = (type) => {
     const list = open(type);
@@ -1322,38 +1350,55 @@ function renderDebts() {
   $("paidRows").replaceChildren();
   $("paidSection").hidden = debtArchived; // the archive is a single list
   const shown = data.debts.filter((d) => Boolean(d.archived) === debtArchived).reverse(); // newest added on top
+  shown.filter((d) => leftCents(d) > 0 || debtArchived).forEach((d) => debtRow($("debtRows"), d));
+  // Fully paid: the one that was paid off most recently comes first; the last few here, the rest in View all
+  const paid = paidDebts();
+  paid.slice(0, RECENT).forEach((d) => debtRow($("paidRows"), d));
+  $("paidAllBtn").hidden = debtArchived || paid.length <= RECENT;
+  $("paidAllBtn").textContent = "View all (" + paid.length + ")";
+}
+
+const paidDebts = () => {
   const lastPaid = (d) => d.payments.reduce((latest, p) => (p.date > latest ? p.date : latest), "");
-  const isPaid = (d) => leftCents(d) <= 0 && !debtArchived;
-  // Fully paid: the one that was paid off most recently comes first
-  [...shown.filter((d) => !isPaid(d)), ...shown.filter(isPaid).sort((a, b) => lastPaid(b).localeCompare(lastPaid(a)))]
-    .forEach((d) => {
-      const left = leftCents(d);
-      const overdue = left > 0 && d.due !== "" && d.due < todayText();
-      const paid = left <= 0 && !debtArchived; // listed under "Fully paid"
-      const { row, cell } = addRow(paid ? "paidRows" : "debtRows", [
-        paid ? showDate(d.date) : d.due ? showDate(d.due) + (overdue ? " (overdue)" : "") : "No due date",
-        d.type === "OWE" ? "I owe" : "Owes me", d.person,
-        peso(Number(d.amount)), ...(paid ? [] : [left > 0 ? (d.type === "OWE" ? "−" : "+") + peso(left / 100) : "Paid", ""]), d.note || ""]);
-      row.cells[3].className = "debt-amount";
-      wrapText(row.cells[2], "name-cell");
-      wrapText(row.cells[paid ? 4 : 6], "note-cell");
-      if (!paid) {
-        row.cells[4].className = left <= 0 ? "debt-paid" : d.type === "OWE" ? "debt-left" : "debt-coming";
-        const total = toCents(d.amount);
-        const repaid = Math.max(0, Math.min(total, total - left));
-        const usage = make("div", "usage");
-        const bar = document.createElement("progress");
-        bar.max = Math.max(total, 1);
-        bar.value = repaid;
-        usage.append(bar, make("small", "", Math.round((repaid / Math.max(total, 1)) * 100) + "%"));
-        row.cells[5].append(usage);
-        if (left > 0) addDueMark(row.cells[0], d.due);
-      }
-      if (overdue) row.className = "overdue";
-      cell.append(actionButton(left > 0 && !d.archived ? "Pay" : "Payments", "small", () => openPayments(d)));
-      if (!d.archived) cell.append(actionButton("Edit", "small", () => openDebt(d)));
-      cell.append(...archiveButtons("debts", d, debtSummary(d)));
-    });
+  return data.debts.filter((d) => !d.archived && leftCents(d) <= 0).reverse().sort((a, b) => lastPaid(b).localeCompare(lastPaid(a)));
+};
+
+$("paidAllBtn").onclick = () => openAll({
+  title: "Fully paid", columns: ["Date borrowed", "Type", "Person", "Amount", "Note", ""],
+  items: paidDebts, types: [["OWE", "I owe"], ["OWED", "Owes me"]],
+  date: (d) => d.date, amount: (d) => Number(d.amount), type: (d) => d.type, place: (d) => d.person, placeLabel: "People",
+  text: (d) => [d.date, d.type === "OWE" ? "i owe" : "owes me", d.person, d.amount, d.note].join(" "),
+  build: debtRow,
+});
+
+// One debt in a table: the open list, the Fully paid list, the archive or the View all pop-up
+function debtRow(tbody, d) {
+  const left = leftCents(d);
+  const overdue = left > 0 && d.due !== "" && d.due < todayText();
+  const paid = left <= 0 && !debtArchived; // listed under "Fully paid"
+  const { row, cell } = addRow(tbody, [
+    paid ? showDate(d.date) : d.due ? showDate(d.due) + (overdue ? " (overdue)" : "") : "No due date",
+    d.type === "OWE" ? "I owe" : "Owes me", d.person,
+    moneyText(Number(d.amount)), ...(paid ? [] : [left > 0 ? (d.type === "OWE" ? "−" : "+") + moneyText(left / 100) : "Paid", ""]), d.note || ""]);
+  row.cells[3].className = "debt-amount";
+  wrapText(row.cells[2], "name-cell");
+  wrapText(row.cells[paid ? 4 : 6], "note-cell");
+  if (!paid) {
+    row.cells[4].className = left <= 0 ? "debt-paid" : d.type === "OWE" ? "debt-left" : "debt-coming";
+    const total = toCents(d.amount);
+    const repaid = Math.max(0, Math.min(total, total - left));
+    const usage = make("div", "usage");
+    const bar = document.createElement("progress");
+    bar.max = Math.max(total, 1);
+    bar.value = repaid;
+    usage.append(bar, make("small", "", Math.round((repaid / Math.max(total, 1)) * 100) + "%"));
+    row.cells[5].append(usage);
+    if (left > 0) addDueMark(row.cells[0], d.due);
+  }
+  if (overdue) row.className = "overdue";
+  cell.append(actionButton(left > 0 && !d.archived ? "Pay" : "Payments", "small", () => openPayments(d)));
+  if (!d.archived) cell.append(actionButton("Edit", "small", () => openDebt(d)));
+  cell.append(...archiveButtons("debts", d, debtSummary(d)));
 }
 
 function openDebt(debt) {
@@ -1380,7 +1425,7 @@ $("debtForm").onsubmit = async (event) => {
   if (fields.due && fields.due < fields.date) return fail("The due date is before the date borrowed.");
   const previous = editingDebt ? JSON.parse(editingDebt) : null;
   if (previous && toCents(fields.amount) < paidCents(previous)) {
-    return fail("The amount is less than what is already paid (" + peso(paidCents(previous) / 100) + ").");
+    return fail("The amount is less than what is already paid (" + moneyText(paidCents(previous) / 100) + ").");
   }
   const change = previous
     ? changeItem("debts", editingDebt, (list, i) => (list[i] = { ...list[i], ...fields }))
@@ -1392,7 +1437,7 @@ $("debtForm").onsubmit = async (event) => {
 function openPayments(debt) {
   payingDebt = JSON.stringify(debt);
   const left = leftCents(debt);
-  $("payInfo").textContent = debtSummary(debt) + ". Remaining: " + peso(Math.max(0, left) / 100);
+  $("payInfo").textContent = debtSummary(debt) + ". Remaining: " + moneyText(Math.max(0, left) / 100);
   $("payForm").hidden = left <= 0 || Boolean(debt.archived); // archived: history only
   $("payAmount").value = "";
   $("payAmount").max = (left / 100).toFixed(2); // cannot pay more than what is left
@@ -1405,9 +1450,9 @@ function openPayments(debt) {
   $("payError").textContent = "";
   $("payList").replaceChildren(...debt.payments.map((p, index) => {
     const item = document.createElement("li");
-    const text = peso(Number(p.amount)) + " on " + showDate(p.date);
+    const text = moneyText(Number(p.amount)) + " on " + showDate(p.date);
     const info = document.createElement("div");
-    info.append(make("b", "", peso(Number(p.amount))), " on " + showDate(p.date));
+    info.append(make("b", "", moneyText(Number(p.amount))), " on " + showDate(p.date));
     if (p.note) {
       const note = document.createElement("small");
       note.textContent = p.note;
@@ -1495,7 +1540,7 @@ function periodBox(p, expanded = false) {
   if (daysOver > 0) head.append(make("span", "muted", "remaining"));
   else if (left > 0 && p.start <= todayText()) { // what can be spent each day for the rest of the period, today included
     const days = Math.round((Date.parse(p.end) - Date.parse(todayText())) / 86400000) + 1;
-    head.append(make("span", "muted", peso(Math.floor(left / days) / 100) + " per day · " + days + (days === 1 ? " day" : " days") + " left"));
+    head.append(make("span", "muted", moneyText(Math.floor(left / days) / 100) + " per day · " + days + (days === 1 ? " day" : " days") + " left"));
   }
   box.append(head);
   if (p.transactions.length === 0) box.append(make("small", "muted", "Record is empty. Add records with View, or through Savings (set Where to Allowance)."));
@@ -1513,7 +1558,7 @@ function periodBox(p, expanded = false) {
     const info = make("div", "");
     info.append(make("span", "", m.what), make("small", "muted", showDate(m.date) + (m.note ? " · " + m.note : "")));
     const amount = make("b", m.type === "IN" ? "money-in" : "money-out",
-      (m.type === "IN" ? "+" : "−") + peso(Number(m.amount)));
+      (m.type === "IN" ? "+" : "−") + moneyText(Number(m.amount)));
     item.append(info, amount);
     if (!expanded) { // records are changed inside View, not on the container
     } else if (m.transfer) { // moved between periods: undoing it from either side removes both (a period archived by an earlier version comes back too)
@@ -1528,7 +1573,7 @@ function periodBox(p, expanded = false) {
     } else if (!p.archived) {
       if (!m.link) item.append(actionButton("Edit", "small", () => openMove(p, m.type, index))); // a transfer is edited in Savings
       item.append(actionButton("✕", "small delete", () => ask("Remove record?",
-        m.what + " (" + peso(Number(m.amount)) + ") will be removed." +
+        m.what + " (" + moneyText(Number(m.amount)) + ") will be removed." +
           (m.link ? " The matching entry in Savings is archived too." : ""), "Remove", true,
         (d) => {
           changeItem("allowance", key, (all, i) => all[i].transactions.splice(index, 1))(d);
@@ -1550,7 +1595,7 @@ function periodBox(p, expanded = false) {
   if (daysOver > 0 && left > 0 && !p.archived) { // what is left moves on to an active period
     const move = actionButton("Transfer funds", "small transfer", () => {
       if (active.length > 1) return openTransfer(p, left, active);
-      ask("Transfer funds?", peso(left / 100) + " will move to " + periodName(active[0]) + ".",
+      ask("Transfer funds?", moneyText(left / 100) + " will move to " + periodName(active[0]) + ".",
         "Transfer", false, transferFunds(key, JSON.stringify(active[0])));
     });
     move.disabled = active.length === 0;
@@ -1561,7 +1606,7 @@ function periodBox(p, expanded = false) {
   if (!p.archived) actions.append(actionButton("Edit period", "small", () => openPeriod(p)));
   if (!expanded) actions.append(...archiveButtons("allowance", p, "The period " + periodName(p))); // not from the big view
   const totals = make("div", "period-totals");
-  totals.append(make("span", "", "Total received " + peso(received / 100)), make("span", "", "Total spent " + peso(spent / 100)));
+  totals.append(make("span", "", "Total received " + moneyText(received / 100)), make("span", "", "Total spent " + moneyText(spent / 100)));
   if (expanded) { // in View the totals sit on the left and the buttons on the right, on one line
     const foot = make("div", "period-foot");
     foot.append(totals, actions);
@@ -1582,10 +1627,10 @@ function cardNote(id, tone, note) {
 function renderAllowance() {
   const moves = data.allowance.filter((p) => !p.archived).flatMap((p) => p.transactions);
   const real = moves.filter((m) => !m.transfer); // moving money between periods is not money received or spent
-  $("allowIn").textContent = peso(moveTotal(real, "IN") / 100);
-  $("allowOut").textContent = peso(moveTotal(real, "OUT") / 100);
+  $("allowIn").textContent = moneyText(moveTotal(real, "IN") / 100);
+  $("allowOut").textContent = moneyText(moveTotal(real, "OUT") / 100);
   const bank = moveTotal(moves, "IN") - moveTotal(moves, "OUT");
-  $("allowLeft").textContent = peso(bank / 100);
+  $("allowLeft").textContent = moneyText(bank / 100);
   const periods = data.allowance.filter((p) => !p.archived).length;
   cardNote("allowLeft", bank < 0 ? "red" : "green", periods ? "Across " + count(periods, "period") : "No periods yet");
   cardNote("allowIn", "green", count(real.filter((m) => m.type === "IN").length, "record") + " received");
@@ -1623,7 +1668,7 @@ function transferFunds(fromKey, toKey) {
 let transferring = null;
 function openTransfer(period, left, active) {
   transferring = JSON.stringify(period);
-  $("transferInfo").textContent = peso(left / 100) + " from " + periodName(period) + " will move to the period you choose.";
+  $("transferInfo").textContent = moneyText(left / 100) + " from " + periodName(period) + " will move to the period you choose.";
   $("transferTo").replaceChildren(...active.map((x) => new Option(periodName(x), JSON.stringify(x))));
   $("transferError").textContent = "";
   $("transferDialog").showModal();
@@ -1784,7 +1829,7 @@ let editingExpense = null;
 const monthDate = (ym, by = 0) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)) - 1 + by, 1);
 const monthName = (ym) => monthDate(ym).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 const shiftMonth = (ym, by) => { const d = monthDate(ym, by); return d.getFullYear() + "-" + pad(d.getMonth() + 1); };
-const signed = (cents) => (cents < 0 ? "−" : "") + peso(Math.abs(cents) / 100);
+const signed = (cents) => (cents < 0 ? "−" : "") + moneyText(Math.abs(cents) / 100);
 
 const hasAllowance = () => data.allowance.some((p) => !p.archived);
 
@@ -1824,20 +1869,20 @@ function renderBudget() {
   const bank = linked ? allowanceFlow(month) : { available: 0, spent: 0 };
   const budgeted = budget.categories.reduce((sum, c) => sum + toCents(c.limit), 0) + bank.available;
   const spent = counted.reduce((sum, e) => sum + toCents(e.amount), 0) + bank.spent;
-  $("budgetTotal").textContent = peso(budgeted / 100);
-  $("budgetSpent").textContent = peso(spent / 100);
+  $("budgetTotal").textContent = moneyText(budgeted / 100);
+  $("budgetSpent").textContent = moneyText(spent / 100);
   $("budgetLeft").textContent = signed(budgeted - spent);
   $("budgetLeft").className = spent > budgeted ? "negative" : "";
   cardNote("budgetTotal", "accent", count(budget.categories.length + (linked ? 1 : 0), "category", "categories"));
   cardNote("budgetSpent", "red", count(counted.length, "expense") + (linked ? " and the allowance" : ""));
-  cardNote("budgetLeft", spent > budgeted ? "red" : "green", spent > budgeted ? "Over by " + peso((spent - budgeted) / 100)
+  cardNote("budgetLeft", spent > budgeted ? "red" : "green", spent > budgeted ? "Over by " + moneyText((spent - budgeted) / 100)
     : budgeted > 0 ? Math.round(((budgeted - spent) / budgeted) * 100) + "% of the budget left" : "No budget set");
 
   // limit is null for spending in a category that was removed from this budget
   $("categoryRows").replaceChildren();
   const line = (name, used, limit, buttons, note = "") => {
     const { row, cell } = addRow("categoryRows", [name, limit === null ? "—" : signed(limit - used), "",
-      limit === null ? "—" : peso(limit / 100), peso(used / 100), note]);
+      limit === null ? "—" : moneyText(limit / 100), moneyText(used / 100), note]);
     wrapText(row.cells[0], "name-cell");
     wrapText(row.cells[5], "note-cell");
     if (limit !== null) {
@@ -1898,14 +1943,14 @@ function expenseItems(budget, archived) {
 
 function expenseRow(tbody, { e, m }, month) {
   const { row, cell } = addRow(tbody, e
-    ? [showDate(e.date), e.category, "−" + peso(Number(e.amount)), e.note || ""]
-    : [showDate(m.date), "Allowance", "−" + peso(Number(m.amount)), m.what + (m.note ? " · " + m.note : "")]);
+    ? [showDate(e.date), e.category, "−" + moneyText(Number(e.amount)), e.note || ""]
+    : [showDate(m.date), "Allowance", "−" + moneyText(Number(m.amount)), m.what + (m.note ? " · " + m.note : "")]);
   row.className = "out";
   wrapText(row.cells[1], "name-cell");
   wrapText(row.cells[3], "note-cell");
   if (!e) return cell.append(make("small", "muted", "In Allowance"));
   if (!e.archived) cell.append(actionButton("Edit", "small", () => openExpense(e)));
-  cell.append(...archiveButtons("expenses", e, "The " + peso(Number(e.amount)) + " expense for " + e.category, (d) => monthBudget(d, month)));
+  cell.append(...archiveButtons("expenses", e, "The " + moneyText(Number(e.amount)) + " expense for " + e.category, (d) => monthBudget(d, month)));
 }
 
 $("expenseAllBtn").onclick = () => {
@@ -2094,7 +2139,7 @@ function renderBills() {
   const today = todayText();
   const active = data.bills.filter((b) => !b.archived);
   const unpaid = active.filter((b) => !b.paid);
-  const sum = (list) => peso(list.reduce((total, b) => total + toCents(b.amount), 0) / 100);
+  const sum = (list) => moneyText(list.reduce((total, b) => total + toCents(b.amount), 0) / 100);
   const dated = unpaid.filter((b) => b.due); // a seasonal bill has no due date, so it is never overdue or due soon
   const overdue = dated.filter((b) => b.due < today);
   $("billsOverdue").textContent = sum(overdue);
@@ -2118,7 +2163,7 @@ function renderBills() {
     .forEach((b) => {
       const late = !b.paid && b.due !== "" && b.due < today;
       const { row, cell } = addRow("billRows", [b.due ? showDate(b.due) + (late ? " (overdue)" : "") : "No due date", b.name,
-        b.paid ? "Paid" : peso(Number(b.amount)), REPEATS[b.repeat], b.note || ""]);
+        b.paid ? "Paid" : moneyText(Number(b.amount)), REPEATS[b.repeat], b.note || ""]);
       row.className = late ? "overdue" : "";
       if (!b.paid) addDueMark(row.cells[0], b.due);
       row.cells[2].className = b.paid ? "debt-paid" : "debt-amount";
@@ -2127,40 +2172,55 @@ function renderBills() {
       if (!b.archived) {
         cell.append(actionButton("Pay", "small", () => openBillPay(b)), actionButton("Edit", "small", () => openBill(b)));
       }
-      cell.append(...archiveButtons("bills", b, "The bill " + b.name + " (" + peso(Number(b.amount)) + ")"));
+      cell.append(...archiveButtons("bills", b, "The bill " + b.name + " (" + moneyText(Number(b.amount)) + ")"));
     });
 
-  // Everything paid so far, newest on top. Only a bill's latest payment can be undone.
+  // Everything paid so far, newest on top: the last few here, the rest in View all
+  const paid = paidBills();
   $("billPaidRows").replaceChildren();
-  active.flatMap((b) => b.payments.map((p, i) => ({ b, p, latest: i === b.payments.length - 1 })))
-    .sort((x, y) => (y.p.added || 0) - (x.p.added || 0))
-    .forEach(({ b, p, latest }) => {
-      const { row, cell } = addRow("billPaidRows", [showDate(p.date), b.name, peso(Number(p.amount)), p.via || "—", p.note || ""]);
-      row.cells[2].className = "debt-amount";
-      wrapText(row.cells[1], "name-cell");
-      wrapText(row.cells[4], "note-cell");
-      if (latest) {
-        cell.append(actionButton("Undo", "small delete", () => ask("Undo payment?",
-          "The payment of " + peso(Number(p.amount)) + " for " + b.name + " will be removed" +
-            (p.for ? ", and the bill is due again on " + showDate(p.for) : "") + (p.entry ? ". Its withdrawal in Savings is archived too" : "") + ".",
-          "Undo", true, (d) => {
-            let undone;
-            changeItem("bills", JSON.stringify(b), (list, i) => {
-              undone = list[i].payments.pop();
-              list[i].due = undone.for;
-              delete list[i].paid;
-            })(d);
-            const taken = undone.entry && d.entries.find((e) => e.billPay === undone.entry); // paid from savings
-            if (taken) {
-              taken.archived = true;
-              delete taken.billPay;
-            }
-          })));
-        // a one-time bill that is done can only be archived from here
-        if (b.paid) cell.append(...archiveButtons("bills", b, "The bill " + b.name + " (" + peso(Number(b.amount)) + ")"));
-      }
-    });
+  paid.slice(0, RECENT).forEach((item) => billPaidRow($("billPaidRows"), item));
+  $("billPaidAllBtn").hidden = paid.length <= RECENT;
+  $("billPaidAllBtn").textContent = "View all (" + paid.length + ")";
 }
+
+const paidBills = () => data.bills.filter((b) => !b.archived)
+  .flatMap((b) => b.payments.map((p, i) => ({ b, p, latest: i === b.payments.length - 1 })))
+  .sort((x, y) => (y.p.added || 0) - (x.p.added || 0));
+
+// Only a bill's latest payment can be undone
+function billPaidRow(tbody, { b, p, latest }) {
+  const { row, cell } = addRow(tbody, [showDate(p.date), b.name, moneyText(Number(p.amount)), p.via || "—", p.note || ""]);
+  row.cells[2].className = "debt-amount";
+  wrapText(row.cells[1], "name-cell");
+  wrapText(row.cells[4], "note-cell");
+  if (!latest) return;
+  cell.append(actionButton("Undo", "small delete", () => ask("Undo payment?",
+    "The payment of " + moneyText(Number(p.amount)) + " for " + b.name + " will be removed" +
+      (p.for ? ", and the bill is due again on " + showDate(p.for) : "") + (p.entry ? ". Its withdrawal in Savings is archived too" : "") + ".",
+    "Undo", true, (d) => {
+      let undone;
+      changeItem("bills", JSON.stringify(b), (list, i) => {
+        undone = list[i].payments.pop();
+        list[i].due = undone.for;
+        delete list[i].paid;
+      })(d);
+      const taken = undone.entry && d.entries.find((e) => e.billPay === undone.entry); // paid from savings
+      if (taken) {
+        taken.archived = true;
+        delete taken.billPay;
+      }
+    })));
+  // a one-time bill that is done can only be archived from here
+  if (b.paid) cell.append(...archiveButtons("bills", b, "The bill " + b.name + " (" + moneyText(Number(b.amount)) + ")"));
+}
+
+$("billPaidAllBtn").onclick = () => openAll({
+  title: "Paid", columns: ["Date paid", "Bill", "Amount paid", "Paid via", "Note", ""],
+  items: paidBills,
+  date: ({ p }) => p.date, amount: ({ p }) => Number(p.amount), place: ({ p }) => p.via || "—", placeLabel: "Paid via",
+  text: ({ b, p }) => [p.date, b.name, p.amount, p.via, p.note].join(" "),
+  build: billPaidRow,
+});
 
 function openBill(bill) {
   editingBill = bill ? JSON.stringify(bill) : null;
