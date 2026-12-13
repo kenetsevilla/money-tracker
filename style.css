@@ -440,3 +440,4 @@ dialog label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted);
 .fill.over { background: var(--red); }
 .range { margin: -8px 0 8px; font-size: 0.85rem; }
 .big { margin: 0 0 14px; font-size: 1.4rem; }
+.charts + .card { margin-top: 18px; }

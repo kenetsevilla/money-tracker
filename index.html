@@ -44,11 +44,6 @@
 
     <div id="app" hidden>
       <div id="view-overview">
-        <section class="card">
-          <h2>Net Position: <span id="ovNet"></span></h2>
-          <p class="muted">What you have, minus what is due this month. Late bills and debts count too, and a debt with no due date counts every month.</p>
-          <ul id="ovParts" class="parts"></ul>
-        </section>
         <div class="charts">
           <section class="card"><h2>Savings Balance</h2><p id="chRange1" class="muted range"></p><div id="chBalance"></div></section>
           <section class="card"><h2>Deposits and Withdrawals</h2><p id="chRange2" class="muted range"></p><div id="chFlow"></div>
@@ -58,6 +53,11 @@
           <section class="card"><h2>Allowance</h2><p id="chRange5" class="muted range"></p><div id="chAllow"></div></section>
           <section class="card"><h2>Bills Due</h2><p id="chRange6" class="muted range"></p><ul id="chBills" class="parts"></ul></section>
         </div>
+        <section class="card">
+          <h2>Net Position: <span id="ovNet"></span></h2>
+          <p class="muted">What you have, minus what is due this month. Late bills and debts count too, and a debt with no due date counts every month.</p>
+          <ul id="ovParts" class="parts"></ul>
+        </section>
       </div>
 
       <div id="view-savings" hidden>
