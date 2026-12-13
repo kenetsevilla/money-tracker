@@ -974,20 +974,24 @@ async function autoLoad() {
   }
 }
 
-$("goalEdit").onclick = () => { // the goal form opens only when asked for, filled with the current goal
-  const open = $("goalForm").hidden;
-  $("goalForm").hidden = !open;
-  if (open) {
-    $("goal").value = data.goal || "";
-    $("goalNote").value = data.goalNote || "";
-    $("goal").focus();
-  }
+$("goalEdit").onclick = () => { // the goal is changed in a dialog, filled with the current goal
+  $("goal").value = data.goal || "";
+  $("goalNote").value = data.goalNote || "";
+  $("goalClear").hidden = !data.goal;
+  $("goalError").textContent = "";
+  $("goalDialog").showModal();
+};
+$("goalClose").onclick = () => $("goalDialog").close();
+$("goalClear").onclick = async () => {
+  if (await save((d) => Object.assign(d, { goal: 0, goalNote: "" }))) $("goalDialog").close();
+  else $("goalError").textContent = $("status").textContent;
 };
 $("goalForm").onsubmit = async (event) => {
   event.preventDefault();
   const goal = Number($("goal").value);
   const goalNote = $("goalNote").value.trim();
-  if (await save((d) => Object.assign(d, { goal, goalNote }))) { event.target.reset(); event.target.hidden = true; }
+  if (await save((d) => Object.assign(d, { goal, goalNote }))) $("goalDialog").close();
+  else $("goalError").textContent = $("status").textContent;
 };
 
 function openEntry(entry) {
