@@ -1424,7 +1424,7 @@ function debtRow(tbody, d) {
     const bar = document.createElement("progress");
     bar.max = Math.max(total, 1);
     bar.value = repaid;
-    usage.append(bar, make("small", "", Math.round((repaid / Math.max(total, 1)) * 100) + "%"));
+    usage.append(bar, make("small", "", Math.floor((repaid / Math.max(total, 1)) * 100) + "%"));
     row.cells[5].append(usage);
     if (left > 0) addDueMark(row.cells[0], d.due);
   }
@@ -1923,7 +1923,7 @@ function renderBudget() {
   cardNote("budgetTotal", "accent", count(budget.categories.length + (linked ? 1 : 0), "category", "categories"));
   cardNote("budgetSpent", "red", count(counted.length, "expense") + (linked ? " and the allowance" : ""));
   cardNote("budgetLeft", spent > budgeted ? "red" : "green", spent > budgeted ? "Over by " + moneyText((spent - budgeted) / 100)
-    : budgeted > 0 ? Math.round(((budgeted - spent) / budgeted) * 100) + "% of the budget left" : "No budget set");
+    : budgeted > 0 ? Math.ceil(((budgeted - spent) / budgeted) * 100) + "% of the budget left" : "No budget set");
 
   // limit is null for spending in a category that was removed from this budget
   $("categoryRows").replaceChildren();
@@ -1939,7 +1939,7 @@ function renderBudget() {
       bar.max = Math.max(limit, 1);
       bar.value = used;
       bar.className = used > limit ? "over" : "";
-      usage.append(bar, make("small", "", limit > 0 ? Math.round((used / limit) * 100) + "%" : "—"));
+      usage.append(bar, make("small", "", limit > 0 ? Math.floor((used / limit) * 100) + "%" : "—"));
       row.cells[2].append(usage);
     }
     cell.append(...buttons);
