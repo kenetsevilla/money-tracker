@@ -223,13 +223,14 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 #view-savings > .card:first-child h2 { font-weight: 500; opacity: 0.95; }
 /* The balance box: balance on the left, goal on the right, and a bar below split in two */
 #view-savings > .card:first-child { --pad: 22px; overflow: hidden; }
-.balance-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px 28px; align-items: center; }
-.balance-top h2 { margin: 0; }
-.goal-side { display: flex; align-items: center; gap: 18px; padding-left: 28px; border-left: 1px solid var(--line); }
-.ring { --pct: 0; position: relative; flex: none; display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; background: conic-gradient(var(--accent-2) calc(var(--pct) * 1%), var(--track) 0); }
+.balance-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px 0; align-items: center; padding: 6px 0; margin-inline: calc(var(--pad) * -1); } /* both slices reach the card edges, so their content is centred in what you see */
+.balance-top h2 { margin: 0; padding: 0 20px; text-align: center; } /* centred in its third, so neither side is left empty */
+.goal-side { display: flex; align-items: center; justify-content: center; gap: 24px; padding: 6px 20px; border-left: 1px solid var(--line); }
+.ring { --pct: 0; position: relative; flex: none; display: grid; place-items: center; width: 108px; height: 108px; border-radius: 50%; background: conic-gradient(var(--accent-2) calc(var(--pct) * 1%), var(--track) 0); }
 .ring::before { content: ""; position: absolute; inset: 10px; border-radius: 50%; background: var(--panel); }
 .ring span { position: relative; font-size: 1.2rem; font-weight: 700; }
-.goal-info { display: grid; gap: 6px; flex: 1; min-width: 0; }
+.goal-info { display: grid; gap: 6px; flex: 0 1 auto; min-width: 0; font-size: 1.1rem; }
+.goal-info small { font-size: 0.9rem; }
 .goal-info p { margin: 0; }
 .goal-side > button { flex: none; margin-left: 0; }
 .balance-totals { display: flex; margin: 18px calc(var(--pad) * -1) calc(var(--pad) * -1); border-top: 1px solid var(--line); }
