@@ -459,7 +459,10 @@ function render() {
   $("totalIn").textContent = moneyText(totalOf("IN"));
   $("totalOut").textContent = moneyText(totalOf("OUT"));
   renderPlaces(live);
-  $("progress").value = data.goal ? Math.max(0, Math.min(100, (balance / data.goal) * 100)) : 0;
+  const percent = data.goal ? Math.max(0, Math.min(100, Math.floor((balance / data.goal) * 100))) : 0; // 100% only when the goal is really reached
+  $("ring").style.setProperty("--pct", percent);
+  $("ringText").textContent = data.goal ? percent + "%" : "—";
+  $("goalEdit").textContent = data.goal ? "Edit goal" : "Set a goal";
   $("goalText").textContent = !data.goal ? "No goal set yet."
     : balance >= data.goal ? "Goal of " + moneyText(data.goal) + " reached!"
     : moneyText(data.goal - balance) + " left to reach " + moneyText(data.goal);
@@ -971,11 +974,20 @@ async function autoLoad() {
   }
 }
 
+$("goalEdit").onclick = () => { // the goal form opens only when asked for, filled with the current goal
+  const open = $("goalForm").hidden;
+  $("goalForm").hidden = !open;
+  if (open) {
+    $("goal").value = data.goal || "";
+    $("goalNote").value = data.goalNote || "";
+    $("goal").focus();
+  }
+};
 $("goalForm").onsubmit = async (event) => {
   event.preventDefault();
   const goal = Number($("goal").value);
   const goalNote = $("goalNote").value.trim();
-  if (await save((d) => Object.assign(d, { goal, goalNote }))) event.target.reset();
+  if (await save((d) => Object.assign(d, { goal, goalNote }))) { event.target.reset(); event.target.hidden = true; }
 };
 
 function openEntry(entry) {
