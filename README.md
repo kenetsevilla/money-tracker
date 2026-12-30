@@ -33,6 +33,7 @@ Money Tracker is built with plain HTML, CSS and JavaScript and a tiny Python ser
 - **Extras** (cog menu) are set once per card and added to every purchase, such as tax or a fee. Each is a percentage or an amount, and the value can be a number or a formula using `amount`, for example `(amount + 5) * 12%`. A negative value is a discount.
 - **Pay** lowers the outstanding balance, and can also take the money out of Savings. **History** lists everything, showing each purchase with its extras (tax, fees) as a separate entry, and lets you remove purchases and payments.
 - **Increase limit** raises the limit and is recorded in the card's history. Edit card, Extras and Archive are in the cog at the top right of each card.
+- **Edit card** (cog) also sets a **billing date** (the day of the month the statement is made) and a **due date** (how many days after billing it must be paid). The card shows when the next payment is due, and a red ! appears next to it, and in the sidebar, when money is owed and the due date is within a week.
 - Credit still owed counts against your net position in Overview.
 
 ### Sidebar

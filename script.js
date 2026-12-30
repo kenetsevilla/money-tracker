@@ -203,6 +203,7 @@ function parse(text) {
   // Credit cards: a limit, the balance already owed when it was added, purchases (with extras such as tax) and payments
   const isExtra = (x) => x && typeof x.label === "string" && ["percent", "fixed", "formula"].includes(x.mode) && Number.isFinite(safeFormula(String(x.value), 100));
   const credit = check(db.credit, "credit", (k) => typeof k.name === "string" && k.name.trim() !== "" && money(k.limit) &&
+    (k.billingDay === undefined || (Number.isInteger(k.billingDay) && k.billingDay >= 1 && k.billingDay <= 31 && Number.isInteger(k.dueDays) && k.dueDays >= 0 && k.dueDays <= 365)) &&
     (k.extras === undefined || (Array.isArray(k.extras) && k.extras.every(isExtra))) && (k.increases === undefined || (Array.isArray(k.increases) && k.increases.every((x) => x && typeof x.date === "string" && Number.isFinite(Number(x.amount))))) && Array.isArray(k.charges) && Array.isArray(k.payments) &&
     k.charges.every((x) => x && typeof x.date === "string" && typeof x.what === "string" && money(x.amount) && Array.isArray(x.extras) && x.extras.every(isExtra)) &&
     k.payments.every((p) => p && money(p.amount) && typeof p.date === "string"));
@@ -1613,8 +1614,8 @@ const chargeCents = (c) => toCents(c.amount) + extrasCents(c);
 const creditSpent = (k) => k.charges.reduce((sum, c) => sum + chargeCents(c), 0);
 const creditPaid = (k) => k.payments.reduce((sum, p) => sum + toCents(p.amount), 0);
 const creditOwed = (k) => creditSpent(k) - creditPaid(k);
-// Tax and other extras do not use up the limit: only the amounts you enter count against it
-const creditUsed = (k) => Math.max(0, creditOwed(k) - k.charges.reduce((sum, x) => sum + extrasCents(x), 0));
+// Tax and other extras do not use up the limit: only the amounts you enter count against it, and payments clear the extras first
+const creditUsed = (k) => Math.max(0, Math.min(creditOwed(k), k.charges.reduce((sum, x) => sum + toCents(x.amount), 0)));
 const creditSummary = (k) => k.name + " (limit " + moneyText(Number(k.limit)) + ")";
 
 function renderCredit() {
@@ -1642,12 +1643,48 @@ const creditActivity = (k) => [
   ...(k.increases || []).map((x, index) => ({ kind: "limit", index, date: x.date, added: x.added || 0, label: "Limit raised", part: 0, cents: 0, item: x })),
 ].sort((a, b) => b.date.localeCompare(a.date) || b.added - a.added || (a.kind === b.kind ? b.index - a.index : 0) || b.part - a.part);
 
+// Billing: a statement on the same day every month, due a set number of days later
+const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+// The statement a purchase lands on is the first billing date on or after it, and it is due dueDays later
+function statementDue(k, date) {
+  const [y, m, d] = date.split("-").map(Number);
+  const billingIn = (year, month) => Math.min(k.billingDay, new Date(year, month, 0).getDate()); // month is 1-12
+  const later = d > billingIn(y, m); // bought after this month's billing date: it is on next month's statement
+  const [by, bm] = later ? (m === 12 ? [y + 1, 1] : [y, m + 1]) : [y, m];
+  return dateText(new Date(by, bm - 1, billingIn(by, bm) + k.dueDays));
+}
+// When the oldest statement that is not fully paid is due ("" when nothing is owed). Payments go to the oldest statement first.
+function creditDueDate(k) {
+  if (!k.billingDay) return "";
+  const statements = new Map();
+  for (const c of k.charges) {
+    const due = statementDue(k, c.date);
+    statements.set(due, (statements.get(due) || 0) + chargeCents(c));
+  }
+  let paid = creditPaid(k);
+  for (const due of [...statements.keys()].sort()) {
+    if (statements.get(due) > paid) return due;
+    paid -= statements.get(due);
+  }
+  return "";
+}
+const creditUrgent = (k, today = todayText()) => {
+  const due = !k.archived && creditDueDate(k);
+  return Boolean(due) && daysUntil(due, today) <= DUE_SOON_DAYS;
+};
+
 function creditBox(k) {
   const owed = creditOwed(k), limit = toCents(k.limit), inUse = creditUsed(k);
   const box = make("article", "card credit-box");
   const top = make("div", "credit-top");
   const title = make("div", "credit-title");
   title.append(make("h3", "", k.name), make("small", "muted", k.note || ""));
+  if (k.billingDay) {
+    const due = creditDueDate(k);
+    const next = make("small", "muted", due ? "Next due " + showDate(due) + (due < todayText() ? " (overdue)" : "") : "Nothing due");
+    if (creditUrgent(k)) addDueMark(next, due);
+    title.append(make("small", "muted", "Billed on the " + ordinal(k.billingDay) + ", due " + (k.dueDays === 0 ? "the same day" : k.dueDays + (k.dueDays === 1 ? " day" : " days") + " later")), next);
+  }
   top.append(title, creditMenu(k));
   const figures = make("div", "credit-figures");
   figures.append(make("span", "muted", "Available"), make("strong", limit - inUse < 0 ? "money-out" : "money-in", signed(limit - inUse)));
@@ -1727,6 +1764,8 @@ function openCredit(card) {
   $("creditLimitInput").value = card ? card.limit : "";
   $("creditLimitInput").hidden = Boolean(card); // an existing card gets a higher limit with "Increase limit"
   $("creditLimitInput").required = !card;
+  $("creditBilling").value = card && card.billingDay ? card.billingDay : "";
+  $("creditDueDays").value = card && card.billingDay ? card.dueDays : "";
   $("creditNote").value = card ? card.note || "" : "";
   $("creditError").textContent = "";
   $("creditDialog").showModal();
@@ -1736,6 +1775,14 @@ $("creditForm").onsubmit = async (event) => {
   event.preventDefault();
   const fields = { name: $("creditName").value.trim(), limit: editingCredit ? JSON.parse(editingCredit).limit : Number($("creditLimitInput").value), note: $("creditNote").value.trim() };
   const fail = (message) => ($("creditError").textContent = message);
+  const billing = $("creditBilling").value.trim(), dueDays = $("creditDueDays").value.trim();
+  if ((billing === "") !== (dueDays === "")) return fail("Fill in both the billing date and the due date, or leave both empty.");
+  if (billing !== "") {
+    if (!Number.isInteger(Number(billing)) || Number(billing) < 1 || Number(billing) > 31) return fail("The billing date is a day of the month, from 1 to 31.");
+    if (!Number.isInteger(Number(dueDays)) || Number(dueDays) < 0 || Number(dueDays) > 365) return fail("The due date is a whole number of days after billing, from 0 to 365.");
+  }
+  fields.billingDay = billing === "" ? undefined : Number(billing); // left out of the file when empty
+  fields.dueDays = billing === "" ? undefined : Number(dueDays);
   const previous = editingCredit ? JSON.parse(editingCredit) : null;
   const change = previous
     ? changeItem("credit", editingCredit, (list, i) => (list[i] = { ...list[i], ...fields }))
@@ -2826,12 +2873,13 @@ function figures() {
   const bills = billsDue.reduce((sum, b) => sum + toCents(b.amount), 0);
   const open = data.debts.filter((d) => !d.archived && leftCents(d) > 0);
   const urgentBills = unpaid.filter((b) => b.due && daysUntil(b.due, today) <= DUE_SOON_DAYS).length; // overdue ones count too
+  const urgentCredit = data.credit.filter((k) => creditUrgent(k, today)).length;
   const urgentDebts = open.filter((d) => d.due && daysUntil(d.due, today) <= DUE_SOON_DAYS).length;
   const debts = (type) => open.filter((d) => d.type === type && (!d.due || d.due <= month + "-31"));
   const left = (type) => debts(type).reduce((sum, d) => sum + leftCents(d), 0);
   const allOwe = open.filter((d) => d.type === "OWE").reduce((sum, d) => sum + leftCents(d), 0);
   const credit = data.credit.filter((k) => !k.archived).reduce((sum, k) => sum + Math.max(0, creditOwed(k)), 0);
-  return { today, month, live, savings, allowance, bills, credit, billsDue, urgentBills, urgentDebts, owe: left("OWE"), owed: left("OWED"), allOwe, debts };
+  return { today, month, live, savings, allowance, bills, credit, billsDue, urgentBills, urgentDebts, urgentCredit, owe: left("OWE"), owed: left("OWED"), allOwe, debts };
 }
 
 function renderOverview() {
@@ -2907,11 +2955,12 @@ function renderOverview() {
     overview: signed(net), savings: signed(f.savings), allowance: signed(f.allowance),
     budget: budgetNow ? (budgetNow.spent > budgetNow.budgeted ? "Over by " + signed(budgetNow.spent - budgetNow.budgeted) : signed(budgetNow.budgeted - budgetNow.spent) + " left") : "No budget",
     bills: f.urgentBills ? f.urgentBills + " due soon" : "All clear", debt: f.urgentDebts ? f.urgentDebts + " due soon" : "Owe " + signed(f.allOwe),
-    credit: data.credit.some((k) => !k.archived) ? signed(data.credit.filter((k) => !k.archived).reduce((sum, k) => sum + toCents(k.limit) - creditUsed(k), 0)) + " available" : "No cards",
+    credit: data.credit.some((k) => !k.archived) ? (f.urgentCredit ? f.urgentCredit + " due soon" : signed(data.credit.filter((k) => !k.archived).reduce((sum, k) => sum + toCents(k.limit) - creditUsed(k), 0)) + " available") : "No cards",
   };
   for (const [key, text] of Object.entries(nav)) $("nav-" + key).textContent = text;
   $("navBillsDot").hidden = !f.urgentBills;
   $("navDebtDot").hidden = !f.urgentDebts;
+  $("navCreditDot").hidden = !f.urgentCredit;
   showSidebar(); // refreshes the tooltips used when the sidebar is collapsed
 }
 
