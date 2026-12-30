@@ -203,7 +203,7 @@ function parse(text) {
   // Credit cards: a limit, the balance already owed when it was added, purchases (with extras such as tax) and payments
   const isExtra = (x) => x && typeof x.label === "string" && ["percent", "fixed", "formula"].includes(x.mode) && Number.isFinite(safeFormula(String(x.value), 100));
   const credit = check(db.credit, "credit", (k) => typeof k.name === "string" && k.name.trim() !== "" && money(k.limit) &&
-    Number(k.opening || 0) >= 0 && (k.extras === undefined || (Array.isArray(k.extras) && k.extras.every(isExtra))) && (k.increases === undefined || (Array.isArray(k.increases) && k.increases.every((x) => x && typeof x.date === "string" && Number.isFinite(Number(x.amount))))) && Array.isArray(k.charges) && Array.isArray(k.payments) &&
+    (k.extras === undefined || (Array.isArray(k.extras) && k.extras.every(isExtra))) && (k.increases === undefined || (Array.isArray(k.increases) && k.increases.every((x) => x && typeof x.date === "string" && Number.isFinite(Number(x.amount))))) && Array.isArray(k.charges) && Array.isArray(k.payments) &&
     k.charges.every((x) => x && typeof x.date === "string" && typeof x.what === "string" && money(x.amount) && Array.isArray(x.extras) && x.extras.every(isExtra)) &&
     k.payments.every((p) => p && money(p.amount) && typeof p.date === "string"));
   return { goal: Number(db.goal), goalNote: String(db.goalNote || ""), entries, debts, allowance, budgets, bills, credit };
@@ -1612,7 +1612,7 @@ const extrasCents = (c) => c.extras.reduce((sum, x) => sum + extraCents(c, x), 0
 const chargeCents = (c) => toCents(c.amount) + extrasCents(c);
 const creditSpent = (k) => k.charges.reduce((sum, c) => sum + chargeCents(c), 0);
 const creditPaid = (k) => k.payments.reduce((sum, p) => sum + toCents(p.amount), 0);
-const creditOwed = (k) => toCents(k.opening || 0) + creditSpent(k) - creditPaid(k);
+const creditOwed = (k) => creditSpent(k) - creditPaid(k);
 // Tax and other extras do not use up the limit: only the amounts you enter count against it
 const creditUsed = (k) => Math.max(0, creditOwed(k) - k.charges.reduce((sum, x) => sum + extrasCents(x), 0));
 const creditSummary = (k) => k.name + " (limit " + moneyText(Number(k.limit)) + ")";
@@ -1636,7 +1636,8 @@ function renderCredit() {
 
 // Purchases and payments together, the latest first
 const creditActivity = (k) => [
-  ...k.charges.map((x, index) => ({ kind: "charge", index, date: x.date, added: x.added || 0, label: x.what, cents: chargeCents(x), item: x })),
+  ...k.charges.map((x, index) => ({ kind: "charge", index, date: x.date, added: x.added || 0, label: x.what, cents: toCents(x.amount), item: x })),
+  ...k.charges.flatMap((x, index) => (x.extras.length ? [{ kind: "extras", index, date: x.date, added: x.added || 0, label: "Extras", cents: extrasCents(x), item: x }] : [])),
   ...k.payments.map((x, index) => ({ kind: "payment", index, date: x.date, added: x.added || 0, label: "Payment", cents: -toCents(x.amount), item: x })),
   ...(k.increases || []).map((x, index) => ({ kind: "limit", index, date: x.date, added: x.added || 0, label: "Limit raised", cents: 0, item: x })),
 ].sort((a, b) => b.date.localeCompare(a.date) || b.added - a.added);
@@ -1653,7 +1654,7 @@ function creditBox(k) {
   const used = limit ? Math.floor((inUse / limit) * 100) : 0;
   const bar = meter("Limit " + signed(limit), inUse, limit, used + "% used" + (limit - inUse < 0 ? " · over by " + signed(inUse - limit) : ""));
   const outstanding = make("div", "credit-outstanding");
-  outstanding.append(make("span", "muted", "Outstanding"), make("strong", owed > 0 ? "money-out" : "money-in", signed(owed)));
+  outstanding.append(make("small", "muted", "Outstanding"), make("strong", owed > 0 ? "money-out" : "money-in", signed(owed)));
   const actions = make("div", "credit-actions");
   if (!k.archived) actions.append(actionButton("Purchase", "small", () => openCharge(k)), actionButton("Pay", "small", () => openCreditPay(k)));
   actions.append(actionButton("History", "small", () => openCreditHistory(k)));
@@ -1726,7 +1727,6 @@ function openCredit(card) {
   $("creditLimitInput").value = card ? card.limit : "";
   $("creditLimitInput").hidden = Boolean(card); // an existing card gets a higher limit with "Increase limit"
   $("creditLimitInput").required = !card;
-  $("creditOpening").value = card && card.opening ? card.opening : "";
   $("creditNote").value = card ? card.note || "" : "";
   $("creditError").textContent = "";
   $("creditDialog").showModal();
@@ -1734,11 +1734,9 @@ function openCredit(card) {
 
 $("creditForm").onsubmit = async (event) => {
   event.preventDefault();
-  const fields = { name: $("creditName").value.trim(), limit: editingCredit ? JSON.parse(editingCredit).limit : Number($("creditLimitInput").value), opening: Number($("creditOpening").value) || 0, note: $("creditNote").value.trim() };
+  const fields = { name: $("creditName").value.trim(), limit: editingCredit ? JSON.parse(editingCredit).limit : Number($("creditLimitInput").value), note: $("creditNote").value.trim() };
   const fail = (message) => ($("creditError").textContent = message);
-  if (fields.opening < 0) return fail("The balance already owed cannot be negative.");
   const previous = editingCredit ? JSON.parse(editingCredit) : null;
-  if (previous && toCents(fields.opening) + creditSpent(previous) - creditPaid(previous) < 0) return fail("That balance is less than what has been paid off already.");
   const change = previous
     ? changeItem("credit", editingCredit, (list, i) => (list[i] = { ...list[i], ...fields }))
     : (d) => d.credit.push({ ...fields, charges: [], payments: [] });
@@ -1888,8 +1886,8 @@ function openCreditHistory(card) {
   $("creditHistoryList").replaceChildren(...activity.map((a) => {
     const li = make("li");
     const info = make("div");
-    const breakdown = a.kind === "charge" && a.item.extras.length
-      ? signed(toCents(a.item.amount)) + a.item.extras.map((x) => " + " + x.label + (x.mode === "percent" ? " " + x.value + "%" : "") + " " + signed(extraCents(a.item, x))).join("")
+    const breakdown = a.kind === "extras"
+      ? a.item.extras.map((x) => x.label + (x.mode === "percent" ? " " + x.value + "%" : "") + " " + signed(extraCents(a.item, x))).join(", ")
       : "";
     if (a.kind === "limit") {
       info.append(make("b", "", "+" + signed(toCents(a.item.amount)) + " limit"), " raised on " + showDate(a.date));
@@ -1901,8 +1899,8 @@ function openCreditHistory(card) {
     if (breakdown) info.append(make("small", "", breakdown));
     if (a.item.note) info.append(make("small", "", a.item.note));
     li.append(info);
-    if (!card.archived) li.append(actionButton("Remove", "small delete", () => {
-      ask("Remove " + (a.kind === "charge" ? "purchase" : "payment") + "?", a.label + " (" + signed(Math.abs(a.cents)) + ") will be removed." +
+    if (!card.archived && a.kind !== "extras") li.append(actionButton("Remove", "small delete", () => {
+      ask("Remove " + (a.kind === "charge" ? "purchase" : "payment") + "?", a.label + " (" + signed(Math.abs(a.cents)) + (a.kind === "charge" && a.item.extras.length ? " plus its extras" : "") + ") will be removed." +
         (a.item.entry ? " Its withdrawal in Savings is archived too." : ""), "Remove", true,
       (d) => {
         let removed;

@@ -31,7 +31,7 @@ Money Tracker is built with plain HTML, CSS and JavaScript and a tiny Python ser
 - Add a card with its credit limit and any balance you already owe on it. Each card shows what is outstanding, what is still available and how much of the limit is used.
 - **Purchase** records what you bought. A purchase can never go over the available credit.
 - **Extras** (cog menu) are set once per card and added to every purchase, such as tax or a fee. Each is a percentage or an amount, and the value can be a number or a formula using `amount`, for example `(amount + 5) * 12%`. A negative value is a discount.
-- **Pay** lowers the outstanding balance, and can also take the money out of Savings. **History** lists everything and lets you remove purchases and payments.
+- **Pay** lowers the outstanding balance, and can also take the money out of Savings. **History** lists everything, showing each purchase with its extras (tax, fees) as a separate entry, and lets you remove purchases and payments.
 - **Increase limit** raises the limit and is recorded in the card's history. Edit card, Extras and Archive are in the cog at the top right of each card.
 - Credit still owed counts against your net position in Overview.
 
