@@ -138,9 +138,9 @@
 
       <div id="view-credit" hidden>
         <div class="stats">
-          <div class="card stat"><span>Total limit</span><strong id="creditLimit"></strong></div>
+          <div class="card stat"><span>Available credit</span><strong id="creditLeft"></strong></div>
           <div class="card stat"><span>Outstanding</span><strong id="creditOwed"></strong></div>
-          <div class="card stat"><span>Available</span><strong id="creditLeft"></strong></div>
+          <div class="card stat"><span>Total limit</span><strong id="creditLimit"></strong></div>
         </div>
         <section>
           <div class="card-head">
@@ -371,16 +371,44 @@
       <input id="chargeWhat" placeholder="What was it" aria-label="What was it" required pattern=".*\S.*">
       <input id="chargeAmount" type="number" min="0.01" step="0.01" placeholder="Amount before extras" aria-label="Amount before extras" required>
       <label>Date<input id="chargeDate" type="date" required></label>
-      <div class="extras">
-        <div class="extras-head"><span>Extras: tax, fees, tips or a discount (a negative value)</span><button id="addExtraBtn" type="button" class="toggle">+ Add extra</button></div>
-        <div id="extraRows"></div>
-        <datalist id="extraNames"><option value="Tax"><option value="Service fee"><option value="Tip"><option value="Shipping"><option value="Interest"><option value="Discount"></datalist>
-      </div>
       <input id="chargeNote" placeholder="Note (optional)" aria-label="Note">
       <p id="chargeTotal" class="charge-total"></p>
       <button>Add purchase</button>
     </form>
     <p id="chargeError" class="error" role="alert"></p>
+  </dialog>
+
+  <dialog id="extrasDialog" aria-labelledby="extrasTitle">
+    <div class="card-head">
+      <h2 id="extrasTitle">Card extras</h2>
+      <button id="extrasClose" class="close" type="button" aria-label="Close">✕</button>
+    </div>
+    <p id="extrasInfo" class="extras-card"></p>
+    <form id="extrasForm">
+      <p class="muted">Extras are added to every purchase on this card, such as tax or a fee. Pick <b>Percent %</b> to take a share of the purchase, or <b>Amount</b> for money. The value can be a number or a formula using <b>amount</b>, for example <b>(amount + 5) * 12%</b>. A negative value is a discount.</p>
+      <div class="extras-cols"><span>Name</span><span>Type</span><span>Value</span><span></span></div>
+      <div id="cardExtraRows"></div>
+      <button id="addCardExtraBtn" type="button" class="toggle">+ Add extra</button>
+      <label class="sample">Try it with a purchase of<input id="extrasSample" type="number" min="0" step="0.01" value="1000"></label>
+      <p id="extrasPreview" class="charge-total"></p>
+      <button>Save extras</button>
+    </form>
+    <p id="extrasError" class="error" role="alert"></p>
+  </dialog>
+
+  <dialog id="limitDialog" aria-labelledby="limitTitle">
+    <div class="card-head">
+      <h2 id="limitTitle">Increase limit</h2>
+      <button id="limitClose" class="close" type="button" aria-label="Close">✕</button>
+    </div>
+    <p id="limitInfo" class="muted"></p>
+    <form id="limitForm">
+      <input id="limitAmount" type="number" min="0.01" step="0.01" placeholder="Increase by" aria-label="Increase by" required>
+      <label>Date<input id="limitDate" type="date" required></label>
+      <p id="limitPreview" class="charge-total"></p>
+      <button>Increase limit</button>
+    </form>
+    <p id="limitError" class="error" role="alert"></p>
   </dialog>
 
   <dialog id="creditPayDialog" aria-labelledby="creditPayTitle">

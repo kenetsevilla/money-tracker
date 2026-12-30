@@ -201,9 +201,9 @@ function parse(text) {
     typeof b.due === "string" && Object.hasOwn(REPEATS, b.repeat) && Array.isArray(b.payments) &&
     b.payments.every((p) => p && money(p.amount) && typeof p.date === "string" && typeof p.for === "string"));
   // Credit cards: a limit, the balance already owed when it was added, purchases (with extras such as tax) and payments
-  const isExtra = (x) => x && typeof x.label === "string" && (x.mode === "percent" || x.mode === "fixed") && Number.isFinite(Number(x.value));
+  const isExtra = (x) => x && typeof x.label === "string" && ["percent", "fixed", "formula"].includes(x.mode) && Number.isFinite(safeFormula(String(x.value), 100));
   const credit = check(db.credit, "credit", (k) => typeof k.name === "string" && k.name.trim() !== "" && money(k.limit) &&
-    Number(k.opening || 0) >= 0 && Array.isArray(k.charges) && Array.isArray(k.payments) &&
+    Number(k.opening || 0) >= 0 && (k.extras === undefined || (Array.isArray(k.extras) && k.extras.every(isExtra))) && (k.increases === undefined || (Array.isArray(k.increases) && k.increases.every((x) => x && typeof x.date === "string" && Number.isFinite(Number(x.amount))))) && Array.isArray(k.charges) && Array.isArray(k.payments) &&
     k.charges.every((x) => x && typeof x.date === "string" && typeof x.what === "string" && money(x.amount) && Array.isArray(x.extras) && x.extras.every(isExtra)) &&
     k.payments.every((p) => p && money(p.amount) && typeof p.date === "string"));
   return { goal: Number(db.goal), goalNote: String(db.goalNote || ""), entries, debts, allowance, budgets, bills, credit };
@@ -1568,12 +1568,53 @@ $("payForm").onsubmit = async (event) => {
 let editingCredit = null; // the card being edited, as JSON
 let creditTarget = null; // the card getting a purchase or a payment, or shown in History
 // An extra is a percentage of the purchase amount or a fixed amount; a negative one is a discount
-const extraCents = (c, x) => (x.mode === "percent" ? Math.round(toCents(c.amount) * Number(x.value) / 100) : toCents(Number(x.value)));
+// The value is a number or a formula; as a percentage it is taken of the amount, otherwise it is an amount of money
+const extraCents = (c, x) => {
+  const v = safeFormula(String(x.value), Number(c.amount));
+  return x.mode === "percent" ? Math.round(toCents(c.amount) * v / 100) : toCents(v);
+};
+
+// A formula may use numbers, + - * / ( ), a % after a number, and the word "amount" for the purchase amount, e.g. (amount + 5) * 12%
+function evalFormula(text, amount) {
+  const src = String(text).replace(/[\s₱$,]/g, "").replace(/[×x]/gi, "*").replace(/÷/g, "/").toLowerCase();
+  let pos = 0;
+  const fail = () => { throw new Error("Cannot read that formula"); };
+  const number = () => {
+    const m = /^(\d+\.?\d*|\.\d+)/.exec(src.slice(pos));
+    if (m) { pos += m[0].length; return Number(m[0]); }
+    if (src.startsWith("amount", pos)) { pos += 6; return amount; }
+    return fail();
+  };
+  const factor = () => {
+    if (src[pos] === "-") { pos++; return -factor(); }
+    if (src[pos] === "+") { pos++; return factor(); }
+    let v;
+    if (src[pos] === "(") { pos++; v = expr(); if (src[pos++] !== ")") fail(); } else v = number();
+    while (src[pos] === "%") { pos++; v /= 100; }
+    return v;
+  };
+  const term = () => {
+    let v = factor();
+    while (src[pos] === "*" || src[pos] === "/") { const op = src[pos++]; const r = factor(); v = op === "*" ? v * r : v / r; }
+    return v;
+  };
+  const expr = () => {
+    let v = term();
+    while (src[pos] === "+" || src[pos] === "-") { const op = src[pos++]; const r = term(); v = op === "+" ? v + r : v - r; }
+    return v;
+  };
+  const result = expr();
+  if (pos !== src.length || !Number.isFinite(result)) fail();
+  return result;
+}
+const safeFormula = (text, amount) => { try { return evalFormula(text, amount); } catch { return NaN; } };
 const extrasCents = (c) => c.extras.reduce((sum, x) => sum + extraCents(c, x), 0);
 const chargeCents = (c) => toCents(c.amount) + extrasCents(c);
 const creditSpent = (k) => k.charges.reduce((sum, c) => sum + chargeCents(c), 0);
 const creditPaid = (k) => k.payments.reduce((sum, p) => sum + toCents(p.amount), 0);
 const creditOwed = (k) => toCents(k.opening || 0) + creditSpent(k) - creditPaid(k);
+// Tax and other extras do not use up the limit: only the amounts you enter count against it
+const creditUsed = (k) => Math.max(0, creditOwed(k) - k.charges.reduce((sum, x) => sum + extrasCents(x), 0));
 const creditSummary = (k) => k.name + " (limit " + moneyText(Number(k.limit)) + ")";
 
 function renderCredit() {
@@ -1582,10 +1623,11 @@ function renderCredit() {
   const owed = live.reduce((sum, k) => sum + creditOwed(k), 0);
   $("creditLimit").textContent = signed(limit);
   $("creditOwed").textContent = signed(owed);
-  $("creditLeft").textContent = signed(limit - owed);
+  const used = live.reduce((sum, k) => sum + creditUsed(k), 0);
+  $("creditLeft").textContent = signed(limit - used);
   cardNote("creditLimit", "green", live.length ? count(live.length, "card") : "No cards yet");
   cardNote("creditOwed", "red", limit ? Math.floor((Math.max(0, owed) / limit) * 100) + "% of the limit used" : "Nothing owed");
-  cardNote("creditLeft", limit - owed < 0 ? "red" : "green", limit - owed < 0 ? "Over the limit" : "Still available to spend");
+  cardNote("creditLeft", limit - used < 0 ? "red" : "green", limit - used < 0 ? "Over the limit" : "Still available to spend");
   listHeader(data.credit, creditArchived, "creditTitle", "Credit", "creditToggle", "addCreditBtn");
   const boxes = data.credit.filter((k) => Boolean(k.archived) === creditArchived).reverse().map(creditBox); // newest added first
   $("creditBoxes").replaceChildren(...boxes);
@@ -1596,36 +1638,85 @@ function renderCredit() {
 const creditActivity = (k) => [
   ...k.charges.map((x, index) => ({ kind: "charge", index, date: x.date, added: x.added || 0, label: x.what, cents: chargeCents(x), item: x })),
   ...k.payments.map((x, index) => ({ kind: "payment", index, date: x.date, added: x.added || 0, label: "Payment", cents: -toCents(x.amount), item: x })),
+  ...(k.increases || []).map((x, index) => ({ kind: "limit", index, date: x.date, added: x.added || 0, label: "Limit raised", cents: 0, item: x })),
 ].sort((a, b) => b.date.localeCompare(a.date) || b.added - a.added);
 
 function creditBox(k) {
-  const owed = creditOwed(k), limit = toCents(k.limit);
+  const owed = creditOwed(k), limit = toCents(k.limit), inUse = creditUsed(k);
   const box = make("article", "card credit-box");
   const top = make("div", "credit-top");
-  top.append(make("h3", "", k.name), make("small", "muted", k.note || ""));
-  const figure = make("div", "credit-owed");
-  figure.append(make("strong", owed > 0 ? "money-out" : "money-in", signed(owed)), make("span", "muted", owed > 0 ? "outstanding" : "nothing owed"));
-  const used = limit ? Math.floor((Math.max(0, owed) / limit) * 100) : 0;
-  const bar = meter("Limit " + signed(limit), Math.max(0, owed), limit, used + "% used · " + (limit - owed < 0 ? "over by " + signed(owed - limit) : signed(limit - owed) + " available"));
-  const extras = k.charges.reduce((sum, x) => sum + extrasCents(x), 0);
-  const parts = [];
-  if (toCents(k.opening || 0)) parts.push("Started with " + signed(toCents(k.opening)));
-  parts.push("Purchases " + signed(creditSpent(k)) + (extras ? " (" + signed(extras) + " of it tax and extras)" : ""), "Paid " + signed(creditPaid(k)));
-  const recent = make("ul", "activity");
-  creditActivity(k).slice(0, 4).forEach((a) => {
-    const li = make("li");
-    li.append(make("span", "", showDate(a.date) + " · " + a.label), make("b", a.cents > 0 ? "money-out" : "money-in", (a.cents > 0 ? "+" : "−") + signed(Math.abs(a.cents))));
-    recent.append(li);
-  });
-  if (!recent.children.length) recent.append(make("li", "muted", "No purchases yet."));
+  const title = make("div", "credit-title");
+  title.append(make("h3", "", k.name), make("small", "muted", k.note || ""));
+  top.append(title, creditMenu(k));
+  const figures = make("div", "credit-figures");
+  figures.append(make("span", "muted", "Available"), make("strong", limit - inUse < 0 ? "money-out" : "money-in", signed(limit - inUse)));
+  const used = limit ? Math.floor((inUse / limit) * 100) : 0;
+  const bar = meter("Limit " + signed(limit), inUse, limit, used + "% used" + (limit - inUse < 0 ? " · over by " + signed(inUse - limit) : ""));
+  const outstanding = make("div", "credit-outstanding");
+  outstanding.append(make("span", "muted", "Outstanding"), make("strong", owed > 0 ? "money-out" : "money-in", signed(owed)));
   const actions = make("div", "credit-actions");
   if (!k.archived) actions.append(actionButton("Purchase", "small", () => openCharge(k)), actionButton("Pay", "small", () => openCreditPay(k)));
   actions.append(actionButton("History", "small", () => openCreditHistory(k)));
-  if (!k.archived) actions.append(actionButton("Edit", "small", () => openCredit(k)));
-  actions.append(...archiveButtons("credit", k, creditSummary(k)));
-  box.append(top, figure, bar, make("p", "muted credit-parts", parts.join(" · ")), recent, actions);
+  if (!k.archived) actions.append(actionButton("Increase limit", "small", () => openLimit(k)));
+  box.append(top, figures, bar, outstanding, actions);
   return box;
 }
+
+// The cog in the corner of a card: edit it, set its extras, archive it
+function creditMenu(k) {
+  const wrap = make("div", "credit-menu");
+  const cog = actionButton("", "small icon cog", () => { list.hidden = !list.hidden; });
+  cog.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+  cog.title = "Card settings";
+  cog.setAttribute("aria-label", "Card settings");
+  const list = make("div", "menu-list");
+  list.hidden = true;
+  const key = JSON.stringify(k);
+  const item = (text, danger, onclick) => {
+    const btn = actionButton(text, "menu-item" + (danger ? " delete" : ""), () => { list.hidden = true; onclick(); });
+    list.append(btn);
+  };
+  const change = (apply) => changeItem("credit", key, apply);
+  if (!k.archived) {
+    item("Edit card", false, () => openCredit(k));
+    item("Extras (tax, fees)", false, () => openExtras(k));
+    item("Archive card", false, () => ask("Archive card?", creditSummary(k) + " will be hidden and left out of the totals.", "Archive", false, change((l, i) => (l[i].archived = true))));
+  } else {
+    item("Unarchive card", false, () => ask("Unarchive card?", creditSummary(k) + " will return to the list and totals.", "Unarchive", false, change((l, i) => delete l[i].archived)));
+    item("Delete permanently", true, () => ask("Delete permanently?", creditSummary(k) + " will be deleted. This cannot be undone.", "Delete", true, change((l, i) => l.splice(i, 1))));
+  }
+  wrap.append(cog, list);
+  return wrap;
+}
+document.addEventListener("click", (event) => { // a click anywhere else closes an open card menu
+  document.querySelectorAll(".menu-list:not([hidden])").forEach((list) => { if (!list.parentElement.contains(event.target)) list.hidden = true; });
+});
+
+// -- Raising the limit; it is written into the card's history --
+function openLimit(card) {
+  creditTarget = JSON.stringify(card);
+  $("limitInfo").textContent = card.name + ", current limit " + signed(toCents(card.limit));
+  $("limitAmount").value = "";
+  $("limitDate").value = todayText();
+  $("limitError").textContent = "";
+  $("limitDialog").showModal();
+}
+$("limitAmount").oninput = () => {
+  const card = JSON.parse(creditTarget), more = toCents(Number($("limitAmount").value) || 0);
+  $("limitPreview").textContent = more > 0 ? "New limit: " + signed(toCents(card.limit) + more) : "";
+};
+$("limitForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const amount = Number($("limitAmount").value);
+  const date = $("limitDate").value;
+  const change = changeItem("credit", creditTarget, (list, i) => {
+    const from = Number(list[i].limit);
+    list[i].increases = [...(list[i].increases || []), { date, amount, from, to: (toCents(from) + toCents(amount)) / 100, added: Date.now() }];
+    list[i].limit = (toCents(from) + toCents(amount)) / 100;
+  });
+  if (await save(change)) $("limitDialog").close();
+  else $("limitError").textContent = $("status").textContent;
+};
 
 function openCredit(card) {
   editingCredit = card ? JSON.stringify(card) : null;
@@ -1633,6 +1724,8 @@ function openCredit(card) {
   $("creditSubmit").textContent = card ? "Save changes" : "Add";
   $("creditName").value = card ? card.name : "";
   $("creditLimitInput").value = card ? card.limit : "";
+  $("creditLimitInput").hidden = Boolean(card); // an existing card gets a higher limit with "Increase limit"
+  $("creditLimitInput").required = !card;
   $("creditOpening").value = card && card.opening ? card.opening : "";
   $("creditNote").value = card ? card.note || "" : "";
   $("creditError").textContent = "";
@@ -1641,7 +1734,7 @@ function openCredit(card) {
 
 $("creditForm").onsubmit = async (event) => {
   event.preventDefault();
-  const fields = { name: $("creditName").value.trim(), limit: Number($("creditLimitInput").value), opening: Number($("creditOpening").value) || 0, note: $("creditNote").value.trim() };
+  const fields = { name: $("creditName").value.trim(), limit: editingCredit ? JSON.parse(editingCredit).limit : Number($("creditLimitInput").value), opening: Number($("creditOpening").value) || 0, note: $("creditNote").value.trim() };
   const fail = (message) => ($("creditError").textContent = message);
   if (fields.opening < 0) return fail("The balance already owed cannot be negative.");
   const previous = editingCredit ? JSON.parse(editingCredit) : null;
@@ -1654,81 +1747,101 @@ $("creditForm").onsubmit = async (event) => {
 };
 
 // -- A purchase: the amount plus any extras (tax, fees, tips, discounts) --
-function addExtraRow(extra = { label: "", mode: "percent", value: "" }) {
+const EXTRA_NAMES = ["Tax", "Service fee", "Tip", "Shipping", "Interest", "Discount"];
+const asValue = (text) => (text.trim() !== "" && Number.isFinite(Number(text)) ? Number(text) : text.trim()); // plain numbers are stored as numbers
+function addExtraRow(extra = { label: "", mode: "percent", value: "" }, box = $("cardExtraRows"), changed = () => {}) {
   const row = make("div", "extra-row");
+  row.dataset.mode = extra.mode === "percent" ? "percent" : "fixed";
+  const name = make("div", "combo");
   const label = document.createElement("input");
   label.className = "x-label";
-  label.setAttribute("list", "extraNames");
+  label.setAttribute("role", "combobox");
   label.setAttribute("aria-label", "Extra name");
+  label.setAttribute("aria-expanded", "false");
+  label.setAttribute("aria-autocomplete", "list");
+  label.autocomplete = "off";
   label.placeholder = "Name, e.g. Tax";
   label.value = extra.label;
-  const mode = actionButton(extra.mode === "percent" ? "%" : "Fixed", "small mode", () => {
-    mode.dataset.mode = mode.dataset.mode === "percent" ? "fixed" : "percent";
-    mode.textContent = mode.dataset.mode === "percent" ? "%" : "Fixed";
-    updateChargeTotal();
-  });
-  mode.dataset.mode = extra.mode;
-  mode.title = "Switch between a percentage of the amount and a fixed amount";
+  const toggle = make("button", "combo-toggle");
+  toggle.type = "button";
+  toggle.tabIndex = -1;
+  toggle.setAttribute("aria-label", "Show saved names");
+  const names = make("ul", "listbox");
+  names.setAttribute("role", "listbox");
+  names.hidden = true;
+  name.append(label, toggle, names);
+  placeBox(label, toggle, names, () => uniquePlaces([...EXTRA_NAMES, ...data.credit.flatMap((k) => cardExtras(k).map((x) => x.label))]));
+  label.addEventListener("change", changed); // picking a name from the list
   const value = document.createElement("input");
   value.className = "x-value";
-  value.type = "number";
-  value.step = "0.01";
-  value.placeholder = "0";
   value.setAttribute("aria-label", "Extra value");
   value.value = extra.value;
-  const remove = actionButton("✕", "small delete", () => { row.remove(); updateChargeTotal(); });
+  const seg = make("div", "seg");
+  const buttons = [["percent", "Percent %"], ["fixed", "Amount"]].map(([mode, text]) => {
+    const btn = actionButton(text, "small", () => { row.dataset.mode = mode; paint(); changed(); });
+    btn.dataset.pick = mode;
+    return btn;
+  });
+  const paint = () => {
+    buttons.forEach((btn) => btn.setAttribute("aria-pressed", String(btn.dataset.pick === row.dataset.mode)));
+    value.placeholder = row.dataset.mode === "percent" ? "12" : "5";
+  };
+  seg.append(...buttons);
+  paint();
+  const remove = actionButton("✕", "small delete", () => { row.remove(); changed(); });
   remove.setAttribute("aria-label", "Remove this extra");
-  row.append(label, mode, value, remove);
-  row.addEventListener("input", updateChargeTotal);
-  $("extraRows").append(row);
+  row.append(name, seg, value, remove);
+  row.addEventListener("input", changed);
+  box.append(row);
 }
 
-const readExtras = () => [...$("extraRows").children].map((row) => ({
-  label: row.querySelector(".x-label").value.trim(), mode: row.querySelector(".mode").dataset.mode, value: row.querySelector(".x-value").value,
+const readExtras = (box) => [...box.children].map((row) => ({
+  label: row.querySelector(".x-label").value.trim(), mode: row.dataset.mode, value: row.querySelector(".x-value").value.trim(),
 })).filter((x) => x.label || x.value !== "");
 
+// What the card's extras add to an amount, line by line
+const cardExtras = (card) => card.extras || [];
 function updateChargeTotal() {
-  const draft = { amount: Number($("chargeAmount").value) || 0, extras: readExtras().map((x) => ({ ...x, value: Number(x.value) || 0 })) };
-  const total = chargeCents(draft), card = JSON.parse(creditTarget);
-  const over = creditOwed(card) + total - toCents(card.limit);
+  const card = JSON.parse(creditTarget);
+  const draft = { amount: Number($("chargeAmount").value) || 0, extras: cardExtras(card) };
+  const total = chargeCents(draft);
+  const left = toCents(card.limit) - creditUsed(card), over = toCents(draft.amount) - left;
   $("chargeTotal").textContent = "Total " + signed(total) + (draft.extras.length ? " (" + signed(total - toCents(draft.amount)) + " in extras)" : "") +
-    ". " + (over > 0 ? "This goes over the limit by " + signed(over) + "." : signed(-over) + " would still be available.");
+    ". " + (over > 0 ? "That is " + signed(over) + " more than the " + signed(left) + " available." : signed(left - toCents(draft.amount)) + " would still be available.");
   $("chargeTotal").className = "charge-total" + (over > 0 ? " negative" : "");
 }
 
 function openCharge(card) {
   creditTarget = JSON.stringify(card);
-  $("chargeInfo").textContent = card.name + ", " + signed(creditOwed(card)) + " owed of " + signed(toCents(card.limit));
+  $("chargeInfo").textContent = card.name + ", " + signed(toCents(card.limit) - creditUsed(card)) + " available" +
+    (cardExtras(card).length ? ". Extras added automatically: " + cardExtras(card).map((x) => x.label + " " + (x.mode === "percent" ? "(" + x.value + "%)" : "(" + x.value + ")")).join(", ") : ". No extras set on this card.");
   $("chargeWhat").value = "";
   $("chargeAmount").value = "";
   $("chargeDate").value = todayText();
   $("chargeNote").value = "";
-  $("extraRows").replaceChildren();
-  const last = card.charges.reduce((latest, x) => (!latest || (x.added || 0) >= (latest.added || 0) ? x : latest), null);
-  (last ? last.extras : []).forEach(addExtraRow); // the extras of the last purchase come back, ready to adjust
   $("chargeError").textContent = "";
   updateChargeTotal();
   $("chargeDialog").showModal();
 }
 
-$("addExtraBtn").onclick = () => {
-  addExtraRow();
-  $("extraRows").lastChild.querySelector(".x-label").focus();
-};
 $("chargeAmount").addEventListener("input", updateChargeTotal);
 
 $("chargeForm").onsubmit = async (event) => {
   event.preventDefault();
   const fail = (message) => ($("chargeError").textContent = message);
-  const extras = readExtras();
-  if (extras.some((x) => !x.label || x.value === "")) return fail("Give each extra a name and a value, or remove it.");
+  const card = JSON.parse(creditTarget);
   const charge = {
     date: $("chargeDate").value, what: $("chargeWhat").value.trim(), amount: Number($("chargeAmount").value),
-    extras: extras.map((x) => ({ label: x.label, mode: x.mode, value: Number(x.value) })), note: $("chargeNote").value.trim(), added: Date.now(),
+    extras: cardExtras(card), note: $("chargeNote").value.trim(), added: Date.now(), // the card's extras are applied automatically
   };
+  const left = toCents(card.limit) - creditUsed(card);
   if (chargeCents(charge) <= 0) return fail("The total must be more than zero.");
-  const change = changeItem("credit", creditTarget, (list, i) => list[i].charges.push(charge));
-  if (await save(change, { rows: "#creditBoxes .activity li", message: "Purchase added" })) $("chargeDialog").close();
+  if (toCents(charge.amount) > left) return fail("That purchase is " + signed(toCents(charge.amount)) + ", but only " + signed(left) + " is available on this card.");
+  const change = changeItem("credit", creditTarget, (list, i) => {
+    if (toCents(charge.amount) > toCents(list[i].limit) - creditUsed(list[i])) throw new Error("That goes over the limit.");
+    list[i].charges.push(charge);
+  });
+  if (await save(change, { rows: "#creditBoxes .credit-figures", message: "Purchase added" })) $("chargeDialog").close();
   else fail($("status").textContent);
 };
 
@@ -1760,7 +1873,7 @@ $("creditPayForm").onsubmit = async (event) => {
       list[i].payments.push(payment);
     })(d);
   };
-  if (await save(change, { rows: "#creditBoxes .activity li", message: "Payment recorded" })) $("creditPayDialog").close();
+  if (await save(change, { rows: "#creditBoxes .credit-figures", message: "Payment recorded" })) $("creditPayDialog").close();
   else $("creditPayError").textContent = $("status").textContent;
 };
 
@@ -1778,6 +1891,12 @@ function openCreditHistory(card) {
     const breakdown = a.kind === "charge" && a.item.extras.length
       ? signed(toCents(a.item.amount)) + a.item.extras.map((x) => " + " + x.label + (x.mode === "percent" ? " " + x.value + "%" : "") + " " + signed(extraCents(a.item, x))).join("")
       : "";
+    if (a.kind === "limit") {
+      info.append(make("b", "", "+" + signed(toCents(a.item.amount)) + " limit"), " raised on " + showDate(a.date));
+      info.append(make("small", "", "From " + signed(toCents(a.item.from)) + " to " + signed(toCents(a.item.to))));
+      li.append(info);
+      return li; // a limit change stays in the history
+    }
     info.append(make("b", a.cents > 0 ? "money-out" : "money-in", (a.cents > 0 ? "+" : "−") + signed(Math.abs(a.cents))), " " + a.label + " on " + showDate(a.date));
     if (breakdown) info.append(make("small", "", breakdown));
     if (a.item.note) info.append(make("small", "", a.item.note));
@@ -1802,12 +1921,49 @@ function openCreditHistory(card) {
   if (!$("creditHistoryDialog").open) $("creditHistoryDialog").showModal();
 }
 
+// -- The card's own extras (tax, fees...), set once and applied to every purchase --
+const extraList = () => readExtras($("cardExtraRows")).filter((x) => x.label || x.value !== "").map((x) => ({ ...x, value: asValue(x.value) }));
+const badExtra = (list) => list.find((x) => !x.label || x.value === "" || !Number.isFinite(safeFormula(String(x.value), 100)));
+function previewExtras() {
+  const list = extraList().filter((x) => x.label && x.value !== "");
+  const bad = badExtra(extraList());
+  const amount = Number($("extrasSample").value) || 0;
+  $("extrasPreview").textContent = bad ? (bad.label ? "Cannot read the value for " + bad.label + "." : "Every extra needs a name and a value.")
+    : !list.length ? "No extras: purchases cost exactly what you enter."
+    : list.map((x) => x.label + " " + signed(extraCents({ amount, extras: [] }, x))).join(", ") + ". A purchase of " + signed(toCents(amount)) + " would cost " + signed(chargeCents({ amount, extras: list })) + ".";
+  $("extrasPreview").className = "charge-total" + (bad ? " negative" : "");
+}
+function openExtras(card) {
+  creditTarget = JSON.stringify(card);
+  $("extrasInfo").textContent = card.name;
+  $("cardExtraRows").replaceChildren();
+  cardExtras(card).forEach((x) => addExtraRow(x, $("cardExtraRows"), previewExtras));
+  $("extrasError").textContent = "";
+  $("extrasSample").value = 1000;
+  previewExtras();
+  $("extrasDialog").showModal();
+}
+$("extrasSample").oninput = previewExtras;
+$("addCardExtraBtn").onclick = () => {
+  addExtraRow(undefined, $("cardExtraRows"), previewExtras);
+  $("cardExtraRows").lastChild.querySelector(".x-label").focus();
+  previewExtras();
+};
+$("extrasForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const fail = (message) => ($("extrasError").textContent = message);
+  const extras = extraList();
+  const bad = badExtra(extras);
+  if (bad) return fail(bad.label ? "Cannot read the value for " + bad.label + "." : "Give each extra a name and a value, or remove it.");
+  if (await save(changeItem("credit", creditTarget, (items, i) => { items[i].extras = extras; }))) $("extrasDialog").close();
+  else fail($("status").textContent);
+};
 $("addCreditBtn").onclick = () => openCredit(null);
 $("creditToggle").onclick = () => {
   creditArchived = !creditArchived;
   render();
 };
-for (const name of ["credit", "charge", "creditPay", "creditHistory"]) $(name + "Close").onclick = () => $(name + "Dialog").close();
+for (const name of ["credit", "charge", "creditPay", "creditHistory", "extras", "limit"]) $(name + "Close").onclick = () => $(name + "Dialog").close();
 
 // ---- Allowance: one box per period ----
 let editingPeriod = null;
@@ -2738,7 +2894,7 @@ function renderOverview() {
     overview: signed(net), savings: signed(f.savings), allowance: signed(f.allowance),
     budget: budgetNow ? (budgetNow.spent > budgetNow.budgeted ? "Over by " + signed(budgetNow.spent - budgetNow.budgeted) : signed(budgetNow.budgeted - budgetNow.spent) + " left") : "No budget",
     bills: f.urgentBills ? f.urgentBills + " due soon" : "All clear", debt: f.urgentDebts ? f.urgentDebts + " due soon" : "Owe " + signed(f.allOwe),
-    credit: data.credit.some((k) => !k.archived) ? "Owe " + signed(f.credit) : "No cards",
+    credit: data.credit.some((k) => !k.archived) ? signed(data.credit.filter((k) => !k.archived).reduce((sum, k) => sum + toCents(k.limit) - creditUsed(k), 0)) + " available" : "No cards",
   };
   for (const [key, text] of Object.entries(nav)) $("nav-" + key).textContent = text;
   $("navBillsDot").hidden = !f.urgentBills;
