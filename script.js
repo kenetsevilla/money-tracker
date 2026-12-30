@@ -1898,7 +1898,7 @@ function openCreditHistory(card) {
     }
     info.append(make("b", a.cents > 0 ? "money-out" : "money-in", (a.cents > 0 ? "+" : "−") + signed(Math.abs(a.cents))), " " + a.label + " on " + showDate(a.date));
     if (breakdown) info.append(make("small", "", breakdown));
-    if (a.item.note) info.append(make("small", "", a.item.note));
+    if (a.item.note && a.kind !== "extras") info.append(make("small", "", a.item.note));
     li.append(info);
     if (!card.archived && a.kind !== "extras") li.append(actionButton("Remove", "small delete", () => {
       ask("Remove " + (a.kind === "charge" ? "purchase" : "payment") + "?", a.label + " (" + signed(Math.abs(a.cents)) + (a.kind === "charge" && a.item.extras.length ? " plus its extras" : "") + ") will be removed." +
