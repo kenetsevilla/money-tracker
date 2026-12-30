@@ -26,6 +26,13 @@ Money Tracker is built with plain HTML, CSS and JavaScript and a tiny Python ser
 - Your net position: savings plus allowance, minus bills still to pay and what you owe, plus what you are owed.
 - Charts for the last six months of savings balance, deposits against withdrawals, this month's budget by category, and how much of your debts has been paid back.
 
+### Credit
+
+- Add a card with its credit limit and any balance you already owe on it. Each card shows what is outstanding, how much of the limit is used and what is still available.
+- **Purchase** records what you bought plus any extras: tax, a service fee, a tip, or a discount (a negative value). Each extra is a percentage of the amount or a fixed amount, and the extras from your last purchase on that card come back ready to adjust.
+- **Pay** lowers the outstanding balance, and can also take the money out of Savings. **History** lists everything and lets you remove an item.
+- Credit still owed counts against your net position in Overview.
+
 ### Sidebar
 
 - Each panel shows a live number under its name. Bills gets a red dot when something is due within a week or overdue.

@@ -27,6 +27,7 @@ let serverName = null; // database file in use when running through server.py
 let serverMode = false;
 let showArchived = false;
 let debtArchived = false;
+let creditArchived = false;
 let allowArchived = false;
 let expenseArchived = false;
 let billsArchived = false;
@@ -166,6 +167,7 @@ function parse(text) {
     if (typeof e.link === "string") entry.link = e.link;
     if (typeof e.billPay === "string") entry.billPay = e.billPay; // ties it to the bill payment that made it
     if (typeof e.debtPay === "string") entry.debtPay = e.debtPay; // ...or to the debt payment
+    if (typeof e.creditPay === "string") entry.creditPay = e.creditPay; // ...or to a credit card payment
     return entry;
   });
   // A new database has no debts or allowance yet
@@ -198,7 +200,13 @@ function parse(text) {
   const bills = check(db.bills, "bills", (b) => typeof b.name === "string" && b.name.trim() !== "" && money(b.amount) &&
     typeof b.due === "string" && Object.hasOwn(REPEATS, b.repeat) && Array.isArray(b.payments) &&
     b.payments.every((p) => p && money(p.amount) && typeof p.date === "string" && typeof p.for === "string"));
-  return { goal: Number(db.goal), goalNote: String(db.goalNote || ""), entries, debts, allowance, budgets, bills };
+  // Credit cards: a limit, the balance already owed when it was added, purchases (with extras such as tax) and payments
+  const isExtra = (x) => x && typeof x.label === "string" && (x.mode === "percent" || x.mode === "fixed") && Number.isFinite(Number(x.value));
+  const credit = check(db.credit, "credit", (k) => typeof k.name === "string" && k.name.trim() !== "" && money(k.limit) &&
+    Number(k.opening || 0) >= 0 && Array.isArray(k.charges) && Array.isArray(k.payments) &&
+    k.charges.every((x) => x && typeof x.date === "string" && typeof x.what === "string" && money(x.amount) && Array.isArray(x.extras) && x.extras.every(isExtra)) &&
+    k.payments.every((p) => p && money(p.amount) && typeof p.date === "string"));
+  return { goal: Number(db.goal), goalNote: String(db.goalNote || ""), entries, debts, allowance, budgets, bills, credit };
 }
 
 function serialize(d) {
@@ -454,6 +462,7 @@ function render() {
   renderAllowance();
   renderBudget();
   renderBills();
+  renderCredit();
   renderOverview();
   $("balance").textContent = moneyText(balance);
   $("totalIn").textContent = moneyText(totalOf("IN"));
@@ -936,7 +945,7 @@ $("settingsClose").onclick = () => $("settingsDialog").close();
 $("resetBtn").onclick = () => {
   $("settingsDialog").close();
   const name = serverName || (fileHandle && fileHandle.name) || "savings_db.json";
-  ask("Reset database?", "All savings, debts, allowance, budget and bills in " + name + " will be erased. This cannot be undone.",
+  ask("Reset database?", "All savings, debts, allowance, budget, bills and credit in " + name + " will be erased. This cannot be undone.",
     "Reset", true, (d) => {
       d.goal = 0;
       d.goalNote = "";
@@ -945,6 +954,7 @@ $("resetBtn").onclick = () => {
       d.allowance = [];
       d.budgets = [];
       d.bills = [];
+      d.credit = [];
     });
 };
 $("cancelBtn").onclick = () => $("confirmDialog").close();
@@ -1155,7 +1165,7 @@ $("entryForm").onsubmit = async (event) => {
   };
   const change = (d) => {
     let saved = entry;
-    if (editing) changeItem("entries", editing, (list, i) => (saved = list[i] = { ...entry, link: list[i].link, billPay: list[i].billPay, debtPay: list[i].debtPay }))(d);
+    if (editing) changeItem("entries", editing, (list, i) => (saved = list[i] = { ...entry, link: list[i].link, billPay: list[i].billPay, debtPay: list[i].debtPay, creditPay: list[i].creditPay }))(d);
     else d.entries.push(entry);
     syncTransfer(d, saved);
   };
@@ -1254,13 +1264,13 @@ styleSelect($("currency"), "Currency");
 styleSelect($("dateFormat"), "Date display");
 
 // ---- Sidebar ----
-const VIEWS = { overview: "Overview", savings: "Savings Tracker", allowance: "Allowance Tracker", budget: "Budget Tracker", bills: "Bills Tracker", debt: "Debt Tracker" };
+const VIEWS = { overview: "Overview", savings: "Savings Tracker", allowance: "Allowance Tracker", budget: "Budget Tracker", bills: "Bills Tracker", debt: "Debt Tracker", credit: "Credit Tracker" };
 let currentView = null;
 
 function showView(name) {
   if (!Object.hasOwn(VIEWS, name)) name = "overview";
   if (name !== currentView) { // leaving a panel brings it back to its main list, not its archive
-    showArchived = debtArchived = allowArchived = expenseArchived = billsArchived = false;
+    showArchived = debtArchived = allowArchived = expenseArchived = billsArchived = creditArchived = false;
     archiveMonth = "";
     if (loaded) render();
   }
@@ -1553,6 +1563,251 @@ $("payForm").onsubmit = async (event) => {
   if (await save(change)) $("payDialog").close();
   else $("payError").textContent = $("status").textContent;
 };
+
+// ---- Credit: cards with a limit, an outstanding balance, purchases (with tax and other extras) and payments ----
+let editingCredit = null; // the card being edited, as JSON
+let creditTarget = null; // the card getting a purchase or a payment, or shown in History
+// An extra is a percentage of the purchase amount or a fixed amount; a negative one is a discount
+const extraCents = (c, x) => (x.mode === "percent" ? Math.round(toCents(c.amount) * Number(x.value) / 100) : toCents(Number(x.value)));
+const extrasCents = (c) => c.extras.reduce((sum, x) => sum + extraCents(c, x), 0);
+const chargeCents = (c) => toCents(c.amount) + extrasCents(c);
+const creditSpent = (k) => k.charges.reduce((sum, c) => sum + chargeCents(c), 0);
+const creditPaid = (k) => k.payments.reduce((sum, p) => sum + toCents(p.amount), 0);
+const creditOwed = (k) => toCents(k.opening || 0) + creditSpent(k) - creditPaid(k);
+const creditSummary = (k) => k.name + " (limit " + moneyText(Number(k.limit)) + ")";
+
+function renderCredit() {
+  const live = data.credit.filter((k) => !k.archived);
+  const limit = live.reduce((sum, k) => sum + toCents(k.limit), 0);
+  const owed = live.reduce((sum, k) => sum + creditOwed(k), 0);
+  $("creditLimit").textContent = signed(limit);
+  $("creditOwed").textContent = signed(owed);
+  $("creditLeft").textContent = signed(limit - owed);
+  cardNote("creditLimit", "green", live.length ? count(live.length, "card") : "No cards yet");
+  cardNote("creditOwed", "red", limit ? Math.floor((Math.max(0, owed) / limit) * 100) + "% of the limit used" : "Nothing owed");
+  cardNote("creditLeft", limit - owed < 0 ? "red" : "green", limit - owed < 0 ? "Over the limit" : "Still available to spend");
+  listHeader(data.credit, creditArchived, "creditTitle", "Credit", "creditToggle", "addCreditBtn");
+  const boxes = data.credit.filter((k) => Boolean(k.archived) === creditArchived).reverse().map(creditBox); // newest added first
+  $("creditBoxes").replaceChildren(...boxes);
+  if (!boxes.length) $("creditBoxes").append(make("p", "muted", creditArchived ? "Nothing archived." : "No cards yet."));
+}
+
+// Purchases and payments together, the latest first
+const creditActivity = (k) => [
+  ...k.charges.map((x, index) => ({ kind: "charge", index, date: x.date, added: x.added || 0, label: x.what, cents: chargeCents(x), item: x })),
+  ...k.payments.map((x, index) => ({ kind: "payment", index, date: x.date, added: x.added || 0, label: "Payment", cents: -toCents(x.amount), item: x })),
+].sort((a, b) => b.date.localeCompare(a.date) || b.added - a.added);
+
+function creditBox(k) {
+  const owed = creditOwed(k), limit = toCents(k.limit);
+  const box = make("article", "card credit-box");
+  const top = make("div", "credit-top");
+  top.append(make("h3", "", k.name), make("small", "muted", k.note || ""));
+  const figure = make("div", "credit-owed");
+  figure.append(make("strong", owed > 0 ? "money-out" : "money-in", signed(owed)), make("span", "muted", owed > 0 ? "outstanding" : "nothing owed"));
+  const used = limit ? Math.floor((Math.max(0, owed) / limit) * 100) : 0;
+  const bar = meter("Limit " + signed(limit), Math.max(0, owed), limit, used + "% used · " + (limit - owed < 0 ? "over by " + signed(owed - limit) : signed(limit - owed) + " available"));
+  const extras = k.charges.reduce((sum, x) => sum + extrasCents(x), 0);
+  const parts = [];
+  if (toCents(k.opening || 0)) parts.push("Started with " + signed(toCents(k.opening)));
+  parts.push("Purchases " + signed(creditSpent(k)) + (extras ? " (" + signed(extras) + " of it tax and extras)" : ""), "Paid " + signed(creditPaid(k)));
+  const recent = make("ul", "activity");
+  creditActivity(k).slice(0, 4).forEach((a) => {
+    const li = make("li");
+    li.append(make("span", "", showDate(a.date) + " · " + a.label), make("b", a.cents > 0 ? "money-out" : "money-in", (a.cents > 0 ? "+" : "−") + signed(Math.abs(a.cents))));
+    recent.append(li);
+  });
+  if (!recent.children.length) recent.append(make("li", "muted", "No purchases yet."));
+  const actions = make("div", "credit-actions");
+  if (!k.archived) actions.append(actionButton("Purchase", "small", () => openCharge(k)), actionButton("Pay", "small", () => openCreditPay(k)));
+  actions.append(actionButton("History", "small", () => openCreditHistory(k)));
+  if (!k.archived) actions.append(actionButton("Edit", "small", () => openCredit(k)));
+  actions.append(...archiveButtons("credit", k, creditSummary(k)));
+  box.append(top, figure, bar, make("p", "muted credit-parts", parts.join(" · ")), recent, actions);
+  return box;
+}
+
+function openCredit(card) {
+  editingCredit = card ? JSON.stringify(card) : null;
+  $("creditFormTitle").textContent = card ? "Edit card" : "Add card";
+  $("creditSubmit").textContent = card ? "Save changes" : "Add";
+  $("creditName").value = card ? card.name : "";
+  $("creditLimitInput").value = card ? card.limit : "";
+  $("creditOpening").value = card && card.opening ? card.opening : "";
+  $("creditNote").value = card ? card.note || "" : "";
+  $("creditError").textContent = "";
+  $("creditDialog").showModal();
+}
+
+$("creditForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const fields = { name: $("creditName").value.trim(), limit: Number($("creditLimitInput").value), opening: Number($("creditOpening").value) || 0, note: $("creditNote").value.trim() };
+  const fail = (message) => ($("creditError").textContent = message);
+  if (fields.opening < 0) return fail("The balance already owed cannot be negative.");
+  const previous = editingCredit ? JSON.parse(editingCredit) : null;
+  if (previous && toCents(fields.opening) + creditSpent(previous) - creditPaid(previous) < 0) return fail("That balance is less than what has been paid off already.");
+  const change = previous
+    ? changeItem("credit", editingCredit, (list, i) => (list[i] = { ...list[i], ...fields }))
+    : (d) => d.credit.push({ ...fields, charges: [], payments: [] });
+  if (await save(change, previous ? null : { rows: "#creditBoxes .credit-box", message: "New card added" })) $("creditDialog").close();
+  else fail($("status").textContent);
+};
+
+// -- A purchase: the amount plus any extras (tax, fees, tips, discounts) --
+function addExtraRow(extra = { label: "", mode: "percent", value: "" }) {
+  const row = make("div", "extra-row");
+  const label = document.createElement("input");
+  label.className = "x-label";
+  label.setAttribute("list", "extraNames");
+  label.setAttribute("aria-label", "Extra name");
+  label.placeholder = "Name, e.g. Tax";
+  label.value = extra.label;
+  const mode = actionButton(extra.mode === "percent" ? "%" : "Fixed", "small mode", () => {
+    mode.dataset.mode = mode.dataset.mode === "percent" ? "fixed" : "percent";
+    mode.textContent = mode.dataset.mode === "percent" ? "%" : "Fixed";
+    updateChargeTotal();
+  });
+  mode.dataset.mode = extra.mode;
+  mode.title = "Switch between a percentage of the amount and a fixed amount";
+  const value = document.createElement("input");
+  value.className = "x-value";
+  value.type = "number";
+  value.step = "0.01";
+  value.placeholder = "0";
+  value.setAttribute("aria-label", "Extra value");
+  value.value = extra.value;
+  const remove = actionButton("✕", "small delete", () => { row.remove(); updateChargeTotal(); });
+  remove.setAttribute("aria-label", "Remove this extra");
+  row.append(label, mode, value, remove);
+  row.addEventListener("input", updateChargeTotal);
+  $("extraRows").append(row);
+}
+
+const readExtras = () => [...$("extraRows").children].map((row) => ({
+  label: row.querySelector(".x-label").value.trim(), mode: row.querySelector(".mode").dataset.mode, value: row.querySelector(".x-value").value,
+})).filter((x) => x.label || x.value !== "");
+
+function updateChargeTotal() {
+  const draft = { amount: Number($("chargeAmount").value) || 0, extras: readExtras().map((x) => ({ ...x, value: Number(x.value) || 0 })) };
+  const total = chargeCents(draft), card = JSON.parse(creditTarget);
+  const over = creditOwed(card) + total - toCents(card.limit);
+  $("chargeTotal").textContent = "Total " + signed(total) + (draft.extras.length ? " (" + signed(total - toCents(draft.amount)) + " in extras)" : "") +
+    ". " + (over > 0 ? "This goes over the limit by " + signed(over) + "." : signed(-over) + " would still be available.");
+  $("chargeTotal").className = "charge-total" + (over > 0 ? " negative" : "");
+}
+
+function openCharge(card) {
+  creditTarget = JSON.stringify(card);
+  $("chargeInfo").textContent = card.name + ", " + signed(creditOwed(card)) + " owed of " + signed(toCents(card.limit));
+  $("chargeWhat").value = "";
+  $("chargeAmount").value = "";
+  $("chargeDate").value = todayText();
+  $("chargeNote").value = "";
+  $("extraRows").replaceChildren();
+  const last = card.charges.reduce((latest, x) => (!latest || (x.added || 0) >= (latest.added || 0) ? x : latest), null);
+  (last ? last.extras : []).forEach(addExtraRow); // the extras of the last purchase come back, ready to adjust
+  $("chargeError").textContent = "";
+  updateChargeTotal();
+  $("chargeDialog").showModal();
+}
+
+$("addExtraBtn").onclick = () => {
+  addExtraRow();
+  $("extraRows").lastChild.querySelector(".x-label").focus();
+};
+$("chargeAmount").addEventListener("input", updateChargeTotal);
+
+$("chargeForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const fail = (message) => ($("chargeError").textContent = message);
+  const extras = readExtras();
+  if (extras.some((x) => !x.label || x.value === "")) return fail("Give each extra a name and a value, or remove it.");
+  const charge = {
+    date: $("chargeDate").value, what: $("chargeWhat").value.trim(), amount: Number($("chargeAmount").value),
+    extras: extras.map((x) => ({ label: x.label, mode: x.mode, value: Number(x.value) })), note: $("chargeNote").value.trim(), added: Date.now(),
+  };
+  if (chargeCents(charge) <= 0) return fail("The total must be more than zero.");
+  const change = changeItem("credit", creditTarget, (list, i) => list[i].charges.push(charge));
+  if (await save(change, { rows: "#creditBoxes .activity li", message: "Purchase added" })) $("chargeDialog").close();
+  else fail($("status").textContent);
+};
+
+// -- A payment towards the card, optionally taken from savings --
+function openCreditPay(card) {
+  creditTarget = JSON.stringify(card);
+  const owed = creditOwed(card);
+  $("creditPayInfo").textContent = card.name + ". Outstanding: " + signed(Math.max(0, owed));
+  $("creditPayAmount").value = owed > 0 ? (owed / 100).toFixed(2) : "";
+  $("creditPayAmount").max = (Math.max(0, owed) / 100).toFixed(2); // cannot pay more than is owed
+  $("creditPayDate").value = todayText();
+  $("creditPayNote").value = "";
+  $("creditPayFromSavings").checked = false;
+  $("creditPayError").textContent = owed > 0 ? "" : "Nothing is owed on this card.";
+  $("creditPayDialog").showModal();
+}
+
+$("creditPayForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const payment = { date: $("creditPayDate").value, amount: Number($("creditPayAmount").value), note: $("creditPayNote").value.trim(), added: Date.now() };
+  const fromSavings = $("creditPayFromSavings").checked;
+  const change = (d) => {
+    changeItem("credit", creditTarget, (list, i) => {
+      if (toCents(payment.amount) > creditOwed(list[i])) throw new Error("That is more than is owed on the card.");
+      if (fromSavings) { // also a withdrawal in Savings, tied to this payment so removing the payment takes it back
+        payment.entry = newLink();
+        d.entries.push({ date: payment.date, type: "OUT", amount: payment.amount, where: "Credit", note: list[i].name, creditPay: payment.entry });
+      }
+      list[i].payments.push(payment);
+    })(d);
+  };
+  if (await save(change, { rows: "#creditBoxes .activity li", message: "Payment recorded" })) $("creditPayDialog").close();
+  else $("creditPayError").textContent = $("status").textContent;
+};
+
+// -- History: every purchase (with its extras) and payment, with a way to remove them --
+function openCreditHistory(card) {
+  creditTarget = JSON.stringify(card);
+  $("creditHistoryTitle").textContent = card.name;
+  $("creditHistoryInfo").textContent = signed(creditOwed(card)) + " outstanding of " + signed(toCents(card.limit));
+  $("creditHistoryError").textContent = "";
+  const position = data.credit.findIndex((x) => JSON.stringify(x) === creditTarget);
+  const activity = creditActivity(card);
+  $("creditHistoryList").replaceChildren(...activity.map((a) => {
+    const li = make("li");
+    const info = make("div");
+    const breakdown = a.kind === "charge" && a.item.extras.length
+      ? signed(toCents(a.item.amount)) + a.item.extras.map((x) => " + " + x.label + (x.mode === "percent" ? " " + x.value + "%" : "") + " " + signed(extraCents(a.item, x))).join("")
+      : "";
+    info.append(make("b", a.cents > 0 ? "money-out" : "money-in", (a.cents > 0 ? "+" : "−") + signed(Math.abs(a.cents))), " " + a.label + " on " + showDate(a.date));
+    if (breakdown) info.append(make("small", "", breakdown));
+    if (a.item.note) info.append(make("small", "", a.item.note));
+    li.append(info);
+    if (!card.archived) li.append(actionButton("Remove", "small delete", () => {
+      ask("Remove " + (a.kind === "charge" ? "purchase" : "payment") + "?", a.label + " (" + signed(Math.abs(a.cents)) + ") will be removed." +
+        (a.item.entry ? " Its withdrawal in Savings is archived too." : ""), "Remove", true,
+      (d) => {
+        let removed;
+        changeItem("credit", creditTarget, (list, i) => { [removed] = list[i][a.kind === "charge" ? "charges" : "payments"].splice(a.index, 1); })(d);
+        const taken = removed.entry && d.entries.find((e) => e.creditPay === removed.entry);
+        if (taken) {
+          taken.archived = true;
+          delete taken.creditPay;
+        }
+      },
+      () => openCreditHistory(data.credit[position]));
+    }));
+    return li;
+  }));
+  if (!activity.length) $("creditHistoryList").append(make("li", "muted", "Nothing yet."));
+  if (!$("creditHistoryDialog").open) $("creditHistoryDialog").showModal();
+}
+
+$("addCreditBtn").onclick = () => openCredit(null);
+$("creditToggle").onclick = () => {
+  creditArchived = !creditArchived;
+  render();
+};
+for (const name of ["credit", "charge", "creditPay", "creditHistory"]) $(name + "Close").onclick = () => $(name + "Dialog").close();
 
 // ---- Allowance: one box per period ----
 let editingPeriod = null;
@@ -2406,15 +2661,16 @@ function figures() {
   const debts = (type) => open.filter((d) => d.type === type && (!d.due || d.due <= month + "-31"));
   const left = (type) => debts(type).reduce((sum, d) => sum + leftCents(d), 0);
   const allOwe = open.filter((d) => d.type === "OWE").reduce((sum, d) => sum + leftCents(d), 0);
-  return { today, month, live, savings, allowance, bills, billsDue, urgentBills, urgentDebts, owe: left("OWE"), owed: left("OWED"), allOwe, debts };
+  const credit = data.credit.filter((k) => !k.archived).reduce((sum, k) => sum + Math.max(0, creditOwed(k)), 0);
+  return { today, month, live, savings, allowance, bills, credit, billsDue, urgentBills, urgentDebts, owe: left("OWE"), owed: left("OWED"), allOwe, debts };
 }
 
 function renderOverview() {
   const f = figures();
-  const net = f.savings + f.allowance - f.bills - f.owe + f.owed;
+  const net = f.savings + f.allowance - f.bills - f.owe + f.owed - f.credit;
   $("ovNet").textContent = signed(net);
   $("ovNet").className = net < 0 ? "negative" : "";
-  const parts = [["Savings", f.savings], ["Allowance Bank", f.allowance], ["Bills Due This Month", -f.bills], ["You Owe This Month", -f.owe], ["Owed to You This Month", f.owed]];
+  const parts = [["Savings", f.savings], ["Allowance Bank", f.allowance], ["Bills Due This Month", -f.bills], ["You Owe This Month", -f.owe], ["Owed to You This Month", f.owed], ["Credit Owed", -f.credit]];
   $("ovParts").replaceChildren(...parts.map(([name, cents]) => {
     const li = make("li");
     li.append(make("span", "", name), make("b", cents < 0 ? "money-out" : "money-in", signed(cents)));
@@ -2429,6 +2685,8 @@ function renderOverview() {
   const inOf = (ym, type) => f.live.filter((e) => e.type === type && e.date.startsWith(ym)).reduce((sum, e) => sum + toCents(e.amount), 0);
   const balances = months.map((ym) => f.live.filter((e) => e.date.slice(0, 7) <= ym)
     .reduce((sum, e) => sum + toCents(e.amount) * (e.type === "IN" ? 1 : -1), 0));
+  $("chBalanceNow").textContent = signed(f.savings);
+  $("chBalanceNow").className = "balance-now" + (f.savings < 0 ? " money-out" : "");
   drawLine($("chBalance"), months.map(short), balances);
   drawBars($("chFlow"), months.map(short), months.map((ym) => inOf(ym, "IN")), months.map((ym) => inOf(ym, "OUT")));
 
@@ -2480,6 +2738,7 @@ function renderOverview() {
     overview: signed(net), savings: signed(f.savings), allowance: signed(f.allowance),
     budget: budgetNow ? (budgetNow.spent > budgetNow.budgeted ? "Over by " + signed(budgetNow.spent - budgetNow.budgeted) : signed(budgetNow.budgeted - budgetNow.spent) + " left") : "No budget",
     bills: f.urgentBills ? f.urgentBills + " due soon" : "All clear", debt: f.urgentDebts ? f.urgentDebts + " due soon" : "Owe " + signed(f.allOwe),
+    credit: data.credit.some((k) => !k.archived) ? "Owe " + signed(f.credit) : "No cards",
   };
   for (const [key, text] of Object.entries(nav)) $("nav-" + key).textContent = text;
   $("navBillsDot").hidden = !f.urgentBills;
@@ -2526,8 +2785,6 @@ function drawLine(box, labels, values) {
     dot.append(svgEl("title", {}, labels[i] + ": " + signed(v)));
     svg.append(dot);
   });
-  const last = values.length - 1;
-  svg.append(svgEl("text", { x: x(last), y: y(values[last]) - 10, class: "value", "text-anchor": "end" }, signed(values[last])));
 }
 function drawBars(box, labels, ins, outs) {
   const { svg, x, y } = chartFrame(box, labels, 0, Math.max(...ins, ...outs));

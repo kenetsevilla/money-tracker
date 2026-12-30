@@ -16,6 +16,7 @@
     <button type="button" data-view="budget"><svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9v9z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15z"/></svg><span class="nav-text"><span>Budget</span><small id="nav-budget"></small></span></button>
     <button type="button" data-view="bills"><svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg><i id="navBillsDot" class="nav-dot" hidden>!</i><span class="nav-text"><span>Bills</span><small id="nav-bills"></small></span></button>
     <button type="button" data-view="debt"><svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg><i id="navDebtDot" class="nav-dot" hidden>!</i><span class="nav-text"><span>Debt</span><small id="nav-debt"></small></span></button>
+    <button type="button" data-view="credit"><svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg><span class="nav-text"><span>Credit</span><small id="nav-credit"></small></span></button>
     <div class="sidebar-foot">
       <button id="gearBtn" type="button" title="Settings" aria-haspopup="dialog" hidden><svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span class="nav-text"><span>Settings</span></span></button>
       <button id="slimBtn" type="button" aria-label="Collapse the sidebar" aria-pressed="false"><svg class="nav-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><span class="nav-text"><span>Collapse</span></span></button>
@@ -45,7 +46,7 @@
     <div id="app" hidden>
       <div id="view-overview">
         <div class="charts">
-          <section class="card"><h2>Savings Balance</h2><p id="chRange1" class="muted range"></p><div id="chBalance"></div></section>
+          <section class="card"><h2>Savings Balance</h2><p id="chBalanceNow" class="balance-now"></p><p id="chRange1" class="muted range"></p><div id="chBalance"></div></section>
           <section class="card"><h2>Deposits and Withdrawals</h2><p id="chRange2" class="muted range"></p><div id="chFlow"></div>
             <p class="legend"><span class="key in"></span>Deposits <span class="key out"></span>Withdrawals</p></section>
           <section class="card"><h2>Budget</h2><p id="chRange3" class="muted range"></p><div id="chBudget"></div></section>
@@ -55,7 +56,7 @@
         </div>
         <section class="card">
           <h2>Net Position: <span id="ovNet"></span></h2>
-          <p class="muted">What you have, minus what is due this month. Late bills and debts count too, and a debt with no due date counts every month.</p>
+          <p class="muted">What you have, minus what is due this month and what you owe on credit. Late bills and debts count too, and a debt with no due date counts every month.</p>
           <ul id="ovParts" class="parts"></ul>
         </section>
       </div>
@@ -132,6 +133,22 @@
             <thead><tr><th>Date borrowed</th><th>Type</th><th>Person</th><th>Amount</th><th>Note</th><th></th></tr></thead>
             <tbody id="paidRows"></tbody>
           </table>
+        </section>
+      </div>
+
+      <div id="view-credit" hidden>
+        <div class="stats">
+          <div class="card stat"><span>Total limit</span><strong id="creditLimit"></strong></div>
+          <div class="card stat"><span>Outstanding</span><strong id="creditOwed"></strong></div>
+          <div class="card stat"><span>Available</span><strong id="creditLeft"></strong></div>
+        </div>
+        <section>
+          <div class="card-head">
+            <h2 id="creditTitle">Credit</h2>
+            <button id="creditToggle" class="toggle" type="button">Archived (0)</button>
+            <button id="addCreditBtn" class="add" type="button" aria-haspopup="dialog">+ Add card</button>
+          </div>
+          <div id="creditBoxes" class="credit-boxes"></div>
         </section>
       </div>
 
@@ -327,6 +344,69 @@
     </form>
     <ul id="payList"></ul>
     <p id="payError" class="error" role="alert"></p>
+  </dialog>
+
+  <dialog id="creditDialog" aria-labelledby="creditFormTitle">
+    <div class="card-head">
+      <h2 id="creditFormTitle">Add card</h2>
+      <button id="creditClose" class="close" type="button" aria-label="Close">✕</button>
+    </div>
+    <form id="creditForm">
+      <input id="creditName" placeholder="Card name" aria-label="Card name" required pattern=".*\S.*">
+      <input id="creditLimitInput" type="number" min="0.01" step="0.01" placeholder="Credit limit" aria-label="Credit limit" required>
+      <label>Balance already owed (optional)<input id="creditOpening" type="number" min="0" step="0.01" placeholder="0.00"></label>
+      <input id="creditNote" placeholder="Note (optional)" aria-label="Note">
+      <button id="creditSubmit">Add</button>
+    </form>
+    <p id="creditError" class="error" role="alert"></p>
+  </dialog>
+
+  <dialog id="chargeDialog" aria-labelledby="chargeTitle">
+    <div class="card-head">
+      <h2 id="chargeTitle">New purchase</h2>
+      <button id="chargeClose" class="close" type="button" aria-label="Close">✕</button>
+    </div>
+    <p id="chargeInfo" class="muted"></p>
+    <form id="chargeForm">
+      <input id="chargeWhat" placeholder="What was it" aria-label="What was it" required pattern=".*\S.*">
+      <input id="chargeAmount" type="number" min="0.01" step="0.01" placeholder="Amount before extras" aria-label="Amount before extras" required>
+      <label>Date<input id="chargeDate" type="date" required></label>
+      <div class="extras">
+        <div class="extras-head"><span>Extras: tax, fees, tips or a discount (a negative value)</span><button id="addExtraBtn" type="button" class="toggle">+ Add extra</button></div>
+        <div id="extraRows"></div>
+        <datalist id="extraNames"><option value="Tax"><option value="Service fee"><option value="Tip"><option value="Shipping"><option value="Interest"><option value="Discount"></datalist>
+      </div>
+      <input id="chargeNote" placeholder="Note (optional)" aria-label="Note">
+      <p id="chargeTotal" class="charge-total"></p>
+      <button>Add purchase</button>
+    </form>
+    <p id="chargeError" class="error" role="alert"></p>
+  </dialog>
+
+  <dialog id="creditPayDialog" aria-labelledby="creditPayTitle">
+    <div class="card-head">
+      <h2 id="creditPayTitle">Pay the card</h2>
+      <button id="creditPayClose" class="close" type="button" aria-label="Close">✕</button>
+    </div>
+    <p id="creditPayInfo"></p>
+    <form id="creditPayForm">
+      <input id="creditPayAmount" type="number" min="0.01" step="0.01" placeholder="Amount paid" aria-label="Amount paid" required>
+      <input id="creditPayDate" type="date" aria-label="Payment date" required>
+      <input id="creditPayNote" placeholder="Note (optional)" aria-label="Payment note">
+      <label class="check"><input id="creditPayFromSavings" type="checkbox"> <span>Take this from savings</span></label>
+      <button>Add payment</button>
+    </form>
+    <p id="creditPayError" class="error" role="alert"></p>
+  </dialog>
+
+  <dialog id="creditHistoryDialog" aria-labelledby="creditHistoryTitle">
+    <div class="card-head">
+      <h2 id="creditHistoryTitle">History</h2>
+      <button id="creditHistoryClose" class="close" type="button" aria-label="Close">✕</button>
+    </div>
+    <p id="creditHistoryInfo"></p>
+    <ul id="creditHistoryList"></ul>
+    <p id="creditHistoryError" class="error" role="alert"></p>
   </dialog>
 
   <dialog id="periodDialog" aria-labelledby="periodTitle">

@@ -391,12 +391,12 @@ dialog label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted);
 #settingsDialog hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
 
 /* Payment list; the right padding keeps the scrollbar off the buttons */
-#payList { list-style: none; margin: 14px 0 0; padding: 0 14px 0 0; max-height: 160px; overflow-y: auto; scrollbar-gutter: stable; }
-#payList li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
-#payList li div { min-width: 0; overflow-wrap: anywhere; }
-#payList small { display: block; margin-top: 2px; font-size: 0.8rem; color: var(--muted); }
-#payList button { flex: none; }
-#payList b { color: var(--strong); white-space: nowrap; }
+#payList, #creditHistoryList { list-style: none; margin: 14px 0 0; padding: 0 14px 0 0; max-height: 160px; overflow-y: auto; scrollbar-gutter: stable; }
+#payList li, #creditHistoryList li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+#payList li div, #creditHistoryList li div { min-width: 0; overflow-wrap: anywhere; }
+#payList small, #creditHistoryList small { display: block; margin-top: 2px; font-size: 0.8rem; color: var(--muted); }
+#payList button, #creditHistoryList button { flex: none; }
+#payList b, #creditHistoryList b { color: var(--strong); white-space: nowrap; }
 
 /* A new item: a dark bar sweeps in from the left, its message slides in, then the bar sweeps away to the right */
 .sweep { position: absolute; z-index: 2; background: var(--sweep); color: #fff; overflow: hidden; pointer-events: none; animation: sweep 1.8s ease-in-out forwards; }
@@ -425,8 +425,7 @@ dialog label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted);
 .charts .card { margin-bottom: 0; min-width: 0; }
 .chart { width: 100%; height: auto; display: block; }
 .chart .axis { stroke: var(--line); stroke-width: 1; }
-.chart .tick, .chart .value { fill: var(--muted); font-size: 18px; }
-.chart .value { fill: var(--text); font-weight: 700; }
+.chart .tick { fill: var(--muted); font-size: 18px; }
 .chart .line { fill: none; stroke: var(--accent-2); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .chart .dot { fill: var(--accent-2); stroke: var(--panel); stroke-width: 2; }
 .chart .bar.in { fill: var(--green); }
@@ -444,3 +443,25 @@ dialog label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted);
 .range { margin: -8px 0 8px; font-size: 0.85rem; }
 .big { margin: 0 0 14px; font-size: 1.4rem; }
 .charts + .card { margin-top: 18px; }
+.balance-now { margin: 0 0 6px; font-size: 2.2rem; font-weight: 700; line-height: 1.1; }
+
+/* ---- Credit ---- */
+#creditHistoryList { max-height: 320px; }
+.credit-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); gap: 18px; }
+.credit-box { position: relative; display: flex; flex-direction: column; gap: 10px; margin: 0; min-width: 0; }
+.credit-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.credit-top h3 { margin: 0; font-size: 1.05rem; }
+.credit-owed { display: flex; align-items: baseline; gap: 8px; }
+.credit-owed strong { font-size: 1.8rem; }
+.credit-box .meter { margin: 0; }
+.credit-parts { margin: 0; font-size: 0.85rem; }
+.activity { list-style: none; margin: 0; padding: 0; }
+.activity li { position: relative; display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.activity li:last-child { border-bottom: 0; }
+.credit-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
+.extras { display: grid; gap: 8px; }
+.extras-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.85rem; color: var(--muted); }
+.extra-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px 96px auto; gap: 8px; margin-bottom: 8px; }
+.extra-row button.mode { background: var(--soft); border-color: var(--soft); color: var(--soft-text); }
+.charge-total { margin: 0; font-weight: 700; }
+.charge-total.negative { color: var(--red); }
