@@ -1922,9 +1922,9 @@ function openCreditHistory(card) {
     if (!rows[i].classList.contains("extras")) { items.push(rows[i]); continue; }
     const purchase = rows[++i];
     const group = make("li", "group");
-    const parts = make("div", "parts");
-    parts.append(rows[i - 1].firstChild, make("hr"), purchase.firstChild);
-    group.append(parts);
+    const pair = make("div", "pair");
+    pair.append(rows[i - 1].firstChild, make("hr"), purchase.firstChild);
+    group.append(pair);
     const remove = purchase.querySelector("button");
     if (remove) group.append(remove);
     items.push(group);
