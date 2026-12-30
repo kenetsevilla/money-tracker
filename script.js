@@ -1636,11 +1636,11 @@ function renderCredit() {
 
 // Purchases and payments together, the latest first
 const creditActivity = (k) => [
-  ...k.charges.map((x, index) => ({ kind: "charge", index, date: x.date, added: x.added || 0, label: x.what, cents: toCents(x.amount), item: x })),
-  ...k.charges.flatMap((x, index) => (x.extras.length ? [{ kind: "extras", index, date: x.date, added: x.added || 0, label: "Extras", cents: extrasCents(x), item: x }] : [])),
-  ...k.payments.map((x, index) => ({ kind: "payment", index, date: x.date, added: x.added || 0, label: "Payment", cents: -toCents(x.amount), item: x })),
-  ...(k.increases || []).map((x, index) => ({ kind: "limit", index, date: x.date, added: x.added || 0, label: "Limit raised", cents: 0, item: x })),
-].sort((a, b) => b.date.localeCompare(a.date) || b.added - a.added);
+  ...k.charges.map((x, index) => ({ kind: "charge", index, date: x.date, added: x.added || 0, label: x.what, part: 0, cents: toCents(x.amount), item: x })),
+  ...k.charges.flatMap((x, index) => (x.extras.length ? [{ kind: "extras", index, date: x.date, added: x.added || 0, label: "Extras", part: 1, cents: extrasCents(x), item: x }] : [])),
+  ...k.payments.map((x, index) => ({ kind: "payment", index, date: x.date, added: x.added || 0, label: "Payment", part: 0, cents: -toCents(x.amount), item: x })),
+  ...(k.increases || []).map((x, index) => ({ kind: "limit", index, date: x.date, added: x.added || 0, label: "Limit raised", part: 0, cents: 0, item: x })),
+].sort((a, b) => b.date.localeCompare(a.date) || b.added - a.added || (a.kind === b.kind ? b.index - a.index : 0) || b.part - a.part);
 
 function creditBox(k) {
   const owed = creditOwed(k), limit = toCents(k.limit), inUse = creditUsed(k);
@@ -1883,8 +1883,9 @@ function openCreditHistory(card) {
   $("creditHistoryError").textContent = "";
   const position = data.credit.findIndex((x) => JSON.stringify(x) === creditTarget);
   const activity = creditActivity(card);
-  $("creditHistoryList").replaceChildren(...activity.map((a) => {
+  const rows = activity.map((a) => {
     const li = make("li");
+    if (a.kind === "extras") li.className = "extras";
     const info = make("div");
     const breakdown = a.kind === "extras"
       ? a.item.extras.map((x) => x.label + (x.mode === "percent" ? " " + x.value + "%" : "") + " " + signed(extraCents(a.item, x))).join(", ")
@@ -1914,7 +1915,21 @@ function openCreditHistory(card) {
       () => openCreditHistory(data.credit[position]));
     }));
     return li;
-  }));
+  });
+  // A purchase and its extras are shown together in one block (the extras row comes first, being the newer entry)
+  const items = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (!rows[i].classList.contains("extras")) { items.push(rows[i]); continue; }
+    const purchase = rows[++i];
+    const group = make("li", "group");
+    const parts = make("div", "parts");
+    parts.append(rows[i - 1].firstChild, make("hr"), purchase.firstChild);
+    group.append(parts);
+    const remove = purchase.querySelector("button");
+    if (remove) group.append(remove);
+    items.push(group);
+  }
+  $("creditHistoryList").replaceChildren(...items);
   if (!activity.length) $("creditHistoryList").append(make("li", "muted", "Nothing yet."));
   if (!$("creditHistoryDialog").open) $("creditHistoryDialog").showModal();
 }

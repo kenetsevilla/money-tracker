@@ -460,8 +460,9 @@ dialog label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted);
 .credit-top h3 { margin: 0; font-size: 1.05rem; }
 .credit-figures { display: grid; gap: 2px; position: relative; }
 .credit-figures strong { font-size: 2.2rem; line-height: 1.15; }
-.credit-outstanding { display: grid; gap: 2px; }
-.credit-outstanding strong { font-size: 1.4rem; }
+.credit-outstanding { display: grid; gap: 1px; justify-items: end; text-align: right; }
+.credit-outstanding small { font-size: 0.75rem; }
+.credit-outstanding strong { font-size: 1.1rem; }
 .credit-box .meter { margin: 0; }
 .credit-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 4px; }
 #extrasDialog { width: min(760px, calc(100% - 32px)); }
@@ -478,3 +479,7 @@ dialog label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted);
 .charge-total { margin: 0; font-weight: 700; }
 .charge-total.negative { color: var(--red); }
 .extra-row .combo { z-index: 1; } .extra-row .combo:focus-within { z-index: 5; }
+#creditHistoryList li.group { border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; margin: 6px 0; background: rgba(255, 255, 255, 0.03); }
+#creditHistoryList .parts { flex: 1; min-width: 0; }
+#creditHistoryList .parts hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; }
+#creditHistoryDialog { width: min(520px, calc(100vw - 32px)); }
